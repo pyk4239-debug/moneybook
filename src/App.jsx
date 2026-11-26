@@ -23,9 +23,36 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.5.0 (2026-09-12)";
+const APP_VERSION = "v2.6.0 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
+// 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
+function coreName(s){ return (s||"").replace(/\d+\s*[년월]/g,"").replace(/[^\p{L}]/gu,"").toLowerCase(); }
+function computeFixedCandidates(records, exclude, today){
+  const y=today.getFullYear(), m=today.getMonth();
+  const mk=(yy,mm)=>{const d=new Date(yy,mm,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;};
+  const cur=mk(y,m);
+  const prev=[mk(y,m-1),mk(y,m-2),mk(y,m-3)];
+  const groups={};
+  records.forEach(r=>{
+    if(r.mode!=="expense"||r.foreignCurrency||!r.date) return;
+    if(!prev.includes(r.date.slice(0,7))) return;
+    const core=coreName(r.memo);
+    if(core.length<2||exclude.includes(core)) return;
+    (groups[core]=groups[core]||[]).push(r);
+  });
+  const curCores=records.filter(r=>r.mode==="expense"&&r.date&&r.date.startsWith(cur)).map(r=>coreName(r.memo));
+  const out=[];
+  Object.entries(groups).forEach(([core,list])=>{
+    const months=new Set(list.map(r=>r.date.slice(0,7)));
+    if(months.size<2) return;
+    const latest=[...list].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.createdAt||0)-(a.createdAt||0))[0];
+    const done=curCores.some(c=>c.length>=2&&(c===core||c.includes(core)||core.includes(c)));
+    out.push({core,name:latest.memo,type:latest.type,category:latest.category,target:latest.target,amount:Number(latest.amount||0),day:Number(latest.date.slice(8,10)),lastDate:latest.date,done});
+  });
+  return out.sort((a,b)=>a.day-b.day);
+}
+
 function todayStr(){ const n=new Date(); return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-${String(n.getDate()).padStart(2,"0")}`; }
 function todayLabel(){ const n=new Date(); const w=["일","월","화","수","목","금","토"][n.getDay()]; return `${n.getMonth()+1}월 ${n.getDate()}일 (${w})`; }
 
@@ -529,7 +556,7 @@ function PaidCardList({paidCard}){
   </div>;
 }
 
-function DashboardPage({autoBalance,startBalance,upcomingCard,paidCard,spendStats,cardMonthly,onEnter,onSetupBalance}){
+function DashboardPage({autoBalance,startBalance,upcomingCard,paidCard,fixedInfo,spendStats,cardMonthly,onEnter,onSetupBalance,onOpenFixed}){
   const pct = (cur,pre) => pre>0 ? Math.round((cur-pre)/pre*100) : null;
   const monthPct = pct(spendStats.curMonth, spendStats.preMonth);
   const dayPct   = pct(spendStats.curDay,   spendStats.preDay);
@@ -558,6 +585,12 @@ function DashboardPage({autoBalance,startBalance,upcomingCard,paidCard,spendStat
           <button onClick={onSetupBalance} style={{marginTop:10,background:"#2563eb",color:"#fff",border:"none",borderRadius:10,padding:"10px 16px",fontSize:13,fontWeight:700,cursor:"pointer"}}>잔고 설정하러 가기</button>
         </>}
       </div>
+
+      {/* 이번 달 고정비 */}
+      {fixedInfo.total>0&&<div onClick={onOpenFixed} style={{background:"#fff",borderRadius:14,padding:"14px 18px",boxShadow:"0 4px 16px rgba(0,0,0,0.06)",display:"flex",justifyContent:"space-between",alignItems:"center",cursor:"pointer"}}>
+        <span style={{fontSize:13,fontWeight:700,color:"#1e293b"}}>🔁 이번 달 고정비</span>
+        <span style={{fontSize:13,fontWeight:800,color:fixedInfo.pending>0?"#f59e0b":"#16a34a"}}>{fixedInfo.pending>0?`${fixedInfo.pending}건 미입력 ›`:"모두 입력됨 ✓"}</span>
+      </div>}
 
       {/* 당월/당일 지출 */}
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
@@ -611,6 +644,72 @@ function DashboardPage({autoBalance,startBalance,upcomingCard,paidCard,spendStat
       <button onClick={onEnter} style={{width:"100%",background:"#1e293b",color:"#fff",border:"none",borderRadius:14,padding:"18px 0",fontSize:16,fontWeight:800,cursor:"pointer",marginTop:8}}>가계부 열기 →</button>
       <div style={{textAlign:"center",color:"#cbd5e1",fontSize:11,paddingBottom:24}}>{APP_VERSION}</div>
     </div>
+  </div>;
+}
+
+function FixedPage({candidates,excluded,onSave,onExclude,onRestore,onBack}){
+  const t = new Date();
+  const monthStr = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}`;
+  const lastDay = new Date(t.getFullYear(), t.getMonth()+1, 0).getDate();
+  const [edits,setEdits] = useState({});
+  const val = c => ({checked:true, name:c.name, day:c.day, amount:c.amount, ...(edits[c.core]||{})});
+  const set = (core,patch) => setEdits(e=>({...e,[core]:{...(e[core]||{}),...patch}}));
+  const pending = candidates.filter(c=>!c.done);
+  const done = candidates.filter(c=>c.done);
+  const picked = pending.filter(c=>val(c).checked);
+  const total = picked.reduce((s,c)=>s+(Number(val(c).amount)||0),0);
+  const inp = {padding:"7px 8px",borderRadius:8,border:"1px solid #e2e8f0",fontSize:13,minWidth:0,boxSizing:"border-box"};
+  const submit = () => {
+    if(picked.length===0) return;
+    const items = picked.map(c=>{
+      const v = val(c);
+      const dd = Math.min(Math.max(Number(v.day)||c.day,1),lastDay);
+      return {mode:"expense",date:`${monthStr}-${String(dd).padStart(2,"0")}`,type:c.type,category:c.category,target:c.target,amount:Number(v.amount)||0,memo:v.name};
+    });
+    if(items.some(i=>!i.amount||!i.memo)) return alert("이름과 금액을 확인하세요");
+    onSave(items);
+    setEdits({});
+  };
+  return <div style={{minHeight:"100vh",background:"#f8fafc",paddingBottom:100}}>
+    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"14px 20px",background:"#fff",borderBottom:"1px solid #f1f5f9"}}>
+      <span style={{fontSize:16,fontWeight:800,color:"#1e293b"}}>🔁 이번 달 고정비</span>
+      <button onClick={onBack} style={{background:"#f1f5f9",border:"none",color:"#64748b",borderRadius:8,padding:"6px 14px",fontSize:13,cursor:"pointer",fontWeight:600}}>← 닫기</button>
+    </div>
+    <div style={{padding:"12px 20px 0",fontSize:11,color:"#94a3b8"}}>최근 3개월 중 2번 이상 반복된 지출을 자동으로 찾았어요. 이름·일자·금액은 고쳐서 입력할 수 있어요.</div>
+
+    <div style={{padding:"12px 16px",display:"flex",flexDirection:"column",gap:10}}>
+      {candidates.length===0&&<div style={{textAlign:"center",color:"#94a3b8",fontSize:13,padding:"30px 0"}}>반복된 지출이 아직 없어요<br/>(최근 3개월 중 2개월 이상 비슷한 이름이 있어야 해요)</div>}
+      {pending.map(c=>{
+        const v = val(c);
+        return <div key={c.core} style={{background:"#fff",borderRadius:12,padding:"10px 12px",border:`1.5px solid ${v.checked?"#93c5fd":"#e2e8f0"}`,display:"flex",flexDirection:"column",gap:8}}>
+          <div style={{display:"flex",alignItems:"center",gap:8}}>
+            <input type="checkbox" checked={v.checked} onChange={e=>set(c.core,{checked:e.target.checked})} style={{width:20,height:20,flexShrink:0}}/>
+            <input type="text" value={v.name} onChange={e=>set(c.core,{name:e.target.value})} style={{...inp,flex:1,fontWeight:700}}/>
+            <button onClick={()=>{if(confirm(`"${c.core}" 을(를) 후보에서 제외할까요?`)) onExclude(c.core);}} style={{background:"none",border:"none",color:"#cbd5e1",fontSize:16,cursor:"pointer",padding:"0 2px"}}>✕</button>
+          </div>
+          <div style={{display:"flex",alignItems:"center",gap:6}}>
+            <input type="number" min="1" max="31" value={v.day} onChange={e=>set(c.core,{day:e.target.value})} style={{...inp,width:52,textAlign:"center"}}/>
+            <span style={{fontSize:12,color:"#64748b"}}>일</span>
+            <input type="number" value={v.amount} onChange={e=>set(c.core,{amount:e.target.value})} style={{...inp,flex:1,textAlign:"right"}}/>
+            <span style={{fontSize:12,color:"#64748b"}}>원</span>
+          </div>
+          <div style={{fontSize:10,color:"#94a3b8"}}>{c.type}{c.target?` · ${c.target}`:""} · {c.category} · 최근 {c.lastDate.slice(5).replace("-","/")} {c.amount.toLocaleString()}원</div>
+        </div>;
+      })}
+      {done.length>0&&<div style={{background:"#f0fdf4",borderRadius:12,padding:"10px 14px",border:"1px solid #bbf7d0"}}>
+        <div style={{fontSize:11,color:"#16a34a",fontWeight:700,marginBottom:4}}>✓ 이번 달 입력됨</div>
+        {done.map(c=><div key={c.core} style={{fontSize:12,color:"#475569",padding:"2px 0"}}>{c.name} · {c.amount.toLocaleString()}원 (지난 입력 기준)</div>)}
+      </div>}
+      {excluded.length>0&&<div style={{padding:"4px 4px",fontSize:11,color:"#94a3b8"}}>
+        제외한 항목: {excluded.map(core=><span key={core} style={{marginRight:8}}>{core} <button onClick={()=>onRestore(core)} style={{background:"none",border:"none",color:"#2563eb",fontSize:11,cursor:"pointer",padding:0,textDecoration:"underline"}}>복원</button></span>)}
+      </div>}
+    </div>
+
+    {pending.length>0&&<div style={{position:"fixed",left:0,right:0,bottom:0,padding:"12px 20px 20px",background:"#fff",borderTop:"1px solid #f1f5f9"}}>
+      <button onClick={submit} disabled={picked.length===0} style={{width:"100%",background:picked.length?"#2563eb":"#cbd5e1",color:"#fff",border:"none",borderRadius:12,padding:"14px 0",fontSize:15,fontWeight:800,cursor:"pointer"}}>
+        {picked.length}건 입력 · {total.toLocaleString()}원
+      </button>
+    </div>}
   </div>;
 }
 
@@ -1251,6 +1350,15 @@ export default function App(){
   const setCardPayDay=day=>setDoc(doc(db,"settings","cardConfig"), {payDay:Number(day)});
 
   // Firestore 실시간 구독 - 결제월별 예외 (예: "2026-10"월 결제분은 6일) - 공휴일 등으로 밀린 달만 한 번에 보정
+  // 고정비 후보에서 제외한 이름 목록 (settings/fixedExclude)
+  const [fixedExclude, setFixedExcludeState] = useState([]);
+  useEffect(()=>{
+    const ref = doc(db,"settings","fixedExclude");
+    const unsub = onSnapshot(ref, snap=>{ setFixedExcludeState(snap.exists()?(snap.data().list||[]):[]); });
+    return unsub;
+  },[]);
+  const setFixedExclude = list => setDoc(doc(db,"settings","fixedExclude"), {list});
+
   const [payDayOverrides, setPayDayOverridesState] = useState({});
   useEffect(()=>{
     const ref = doc(db,"settings","payDayOverrides");
@@ -1298,6 +1406,8 @@ export default function App(){
     const total = months.reduce((s,m)=>s+m.total,0);
     return { total, months, nextMonth: months[0]?months[0].month:null };
   })();
+
+  const fixedCandidates = computeFixedCandidates(records, fixedExclude, new Date());
 
   // 결제 완료 카드: 결제일(월별 예외 반영)이 오늘 이전인 카드지출을 결제월별로 묶음 (잔고 계산과 같은 기준, 최근 3개월)
   const paidCard = (()=>{
@@ -1435,6 +1545,16 @@ export default function App(){
     showToast(`${targets.length}건 미확정으로 전환됨`);
   };
 
+  // 고정비 일괄 입력 (카드는 결제일 자동계산)
+  const saveFixed = items => {
+    const base = Date.now();
+    Promise.all(items.map((it,i)=>{
+      const rec = {...it, createdAt: base+i};
+      if(rec.type==="카드") rec.payDate = computePayDate(rec.date,true,cardPayDay);
+      return addDoc(collection(db,"records"), clean(rec));
+    })).then(()=>showToast(`${items.length}건 입력됨`)).catch(()=>showToast("입력 실패"));
+  };
+
   const handleAddBalance=(data)=>{
     addDoc(collection(db,"balances"), {...data, createdAt: Date.now()});
     showToast("잔고 기록됨");
@@ -1484,10 +1604,11 @@ export default function App(){
 
   /* 설정 페이지 */
   if(loading||!catLoaded) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"100vh",fontSize:16,color:"#94a3b8"}}>불러오는 중...</div>;
-  if(page==="dashboard") return <DashboardPage autoBalance={autoBalance} startBalance={startBalance} upcomingCard={upcomingCard} paidCard={paidCard} spendStats={spendStats} cardMonthly={cardMonthly} onEnter={()=>setPage("home")} onSetupBalance={()=>setPage("balance")}/>;
+  if(page==="dashboard") return <DashboardPage autoBalance={autoBalance} startBalance={startBalance} upcomingCard={upcomingCard} paidCard={paidCard} fixedInfo={{total:fixedCandidates.length,pending:fixedCandidates.filter(c=>!c.done).length}} spendStats={spendStats} cardMonthly={cardMonthly} onEnter={()=>setPage("home")} onSetupBalance={()=>setPage("balance")} onOpenFixed={()=>setPage("fixed")}/>;
   if(page==="settings") return <SettingsPage expCats={expCats} setExpCats={setExpCats} incCats={incCats} setIncCats={setIncCats} onBack={()=>setPage("home")} showToast={showToast} records={records} handleDel={handleDel} cardPayDay={cardPayDay} setCardPayDay={setCardPayDay} payDayOverrides={payDayOverrides} setMonthOverride={setMonthOverride} confirmForeign={confirmForeign} markAllForeignUnconfirmed={markAllForeignUnconfirmed}/>;
   if(page==="upload")   return <UploadPage onImport={async rows=>{ for(const r of rows){ const {id:_,...data}=r; await addDoc(collection(db,"records"),data); } showToast(`${rows.length}건 가져오기 완료 ✓`); setPage("home"); }} onBack={()=>setPage("home")} showToast={showToast}/>;
   if(page==="balance")  return <BalancePage balances={balances} onAdd={handleAddBalance} onDel={handleDelBalance} onBack={()=>setPage("home")} records={records} startBalance={startBalance} setStartBalance={setStartBalance} payDayOverrides={payDayOverrides} paidCard={paidCard}/>;
+  if(page==="fixed") return <FixedPage candidates={fixedCandidates} excluded={fixedExclude} onSave={saveFixed} onExclude={core=>setFixedExclude([...fixedExclude,core])} onRestore={core=>setFixedExclude(fixedExclude.filter(c=>c!==core))} onBack={()=>setPage("dashboard")}/>;
   if(page==="calendar") return <CalendarPage records={records} onBack={()=>setPage("home")} onEdit={r=>{setEditRec(r);setIMode(r.mode||"expense");setPage("input");}}/>;
 
   return <div style={S.root}>
