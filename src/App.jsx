@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.6.0 (2026-09-12)";
+const APP_VERSION = "v2.6.1 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -1575,13 +1575,11 @@ export default function App(){
     const tym = fType==="전체"||r.type===fType;
     const mm2 = fMode==="전체"||(fMode==="지출"?r.mode==="expense":r.mode==="income");
     const sm  = !kw || (r.memo||"").toLowerCase().includes(kw)||(r.category||"").toLowerCase().includes(kw)||(r.type||"").toLowerCase().includes(kw);
+    // 기간 탭(당월/기간/전체)은 검색어가 있어도 항상 적용: 검색은 선택한 기간 안에서만
     let dm = true;
-    if(!kw){
-      // 검색어 없을 때만 기간 필터 적용 (검색어 있으면 전체에서 검색)
-      if(fRange==="month") dm = r.date?.startsWith(fMonth);
-      else if(fRange==="range") dm = r.date>=fFrom+"-01" && r.date<=fTo+"-31";
-      // fRange==="all" → dm=true
-    }
+    if(fRange==="month") dm = !!r.date?.startsWith(fMonth);
+    else if(fRange==="range") dm = r.date>=fFrom+"-01" && r.date<=fTo+"-31";
+    // fRange==="all" → dm=true
     return dm&&tm&&tym&&mm2&&sm;
   });
   const activeFilters=[fTarget,fType,fMode].filter(v=>v!=="전체").length;
@@ -1684,9 +1682,10 @@ export default function App(){
         <div style={{display:"flex",justifyContent:"space-between",padding:"4px 2px",alignItems:"center"}}>
           <span style={{fontSize:12,color:"#94a3b8"}}>
             {filtered.length}건
-            {fSearch && <span style={{color:"#2563eb",fontWeight:600}}> 전체에서 "{fSearch}" 검색</span>}
-            {!fSearch&&fRange==="range"&&<span style={{color:"#475569"}}> ({fFrom}~{fTo})</span>}
-            {!fSearch&&fRange==="all"&&<span style={{color:"#475569"}}> (전체)</span>}
+            {fSearch && <span style={{color:"#2563eb",fontWeight:600}}> "{fSearch}" 검색</span>}
+            {fRange==="month"&&<span style={{color:"#475569"}}> ({fMonth})</span>}
+            {fRange==="range"&&<span style={{color:"#475569"}}> ({fFrom}~{fTo})</span>}
+            {fRange==="all"&&<span style={{color:"#475569"}}> (전체 기간)</span>}
           </span>
           <span style={{fontSize:13,color:"#dc2626",fontWeight:700}}>지출합계 {fmt(expense)}</span>
         </div>
