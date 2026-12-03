@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.6.1 (2026-09-12)";
+const APP_VERSION = "v2.6.2 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -657,6 +657,7 @@ function FixedPage({candidates,excluded,onSave,onExclude,onRestore,onBack}){
   const pending = candidates.filter(c=>!c.done);
   const done = candidates.filter(c=>c.done);
   const picked = pending.filter(c=>val(c).checked);
+  const setAll = flag => setEdits(e=>{ const n={...e}; pending.forEach(c=>{ n[c.core]={...(n[c.core]||{}),checked:flag}; }); return n; });
   const total = picked.reduce((s,c)=>s+(Number(val(c).amount)||0),0);
   const inp = {padding:"7px 8px",borderRadius:8,border:"1px solid #e2e8f0",fontSize:13,minWidth:0,boxSizing:"border-box"};
   const submit = () => {
@@ -679,6 +680,11 @@ function FixedPage({candidates,excluded,onSave,onExclude,onRestore,onBack}){
 
     <div style={{padding:"12px 16px",display:"flex",flexDirection:"column",gap:10}}>
       {candidates.length===0&&<div style={{textAlign:"center",color:"#94a3b8",fontSize:13,padding:"30px 0"}}>반복된 지출이 아직 없어요<br/>(최근 3개월 중 2개월 이상 비슷한 이름이 있어야 해요)</div>}
+      {pending.length>0&&<div style={{display:"flex",alignItems:"center",gap:8}}>
+        <button onClick={()=>setAll(true)} style={{background:"#eff6ff",color:"#2563eb",border:"1px solid #bfdbfe",borderRadius:8,padding:"6px 12px",fontSize:12,fontWeight:700,cursor:"pointer"}}>전체 선택</button>
+        <button onClick={()=>setAll(false)} style={{background:"#fff",color:"#64748b",border:"1px solid #e2e8f0",borderRadius:8,padding:"6px 12px",fontSize:12,fontWeight:700,cursor:"pointer"}}>전체 해제</button>
+        <span style={{fontSize:11,color:"#94a3b8",marginLeft:"auto"}}>{picked.length}/{pending.length}건 선택</span>
+      </div>}
       {pending.map(c=>{
         const v = val(c);
         return <div key={c.core} style={{background:"#fff",borderRadius:12,padding:"10px 12px",border:`1.5px solid ${v.checked?"#93c5fd":"#e2e8f0"}`,display:"flex",flexDirection:"column",gap:8}}>
