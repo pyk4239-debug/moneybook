@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.7.2 (2026-09-12)";
+const APP_VERSION = "v2.7.3 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -647,7 +647,7 @@ function DashboardPage({autoBalance,startBalance,upcomingCard,paidCard,fixedInfo
   </div>;
 }
 
-function FixedPage({candidates,excluded,skipped,onSave,onExclude,onSkip,onRestore,onUnskip,onBack}){
+function FixedPage({candidates,excludedItems,onSave,onSkip,onRestore,onHide,onBack}){
   const t = new Date();
   const monthStr = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}`;
   const lastDay = new Date(t.getFullYear(), t.getMonth()+1, 0).getDate();
@@ -695,9 +695,8 @@ function FixedPage({candidates,excluded,skipped,onSave,onExclude,onSkip,onRestor
             <button onClick={()=>setAskCore(askCore===c.core?null:c.core)} style={{background:"none",border:"none",color:"#cbd5e1",fontSize:16,cursor:"pointer",padding:"0 2px"}}>✕</button>
           </div>
           {askCore===c.core&&<div style={{display:"flex",gap:6}}>
-            <button onClick={()=>{onSkip(c.core);setAskCore(null);}} style={{flex:1,background:"#fffbeb",color:"#b45309",border:"1px solid #fde68a",borderRadius:8,padding:"7px 0",fontSize:12,fontWeight:700,cursor:"pointer"}}>이번 달만 제외</button>
-            <button onClick={()=>{onExclude(c.core);setAskCore(null);}} style={{flex:1,background:"#fef2f2",color:"#dc2626",border:"1px solid #fecaca",borderRadius:8,padding:"7px 0",fontSize:12,fontWeight:700,cursor:"pointer"}}>계속 제외</button>
-            <button onClick={()=>setAskCore(null)} style={{background:"#fff",color:"#94a3b8",border:"1px solid #e2e8f0",borderRadius:8,padding:"7px 10px",fontSize:12,cursor:"pointer"}}>취소</button>
+            <button onClick={()=>{onSkip(c.core);setAskCore(null);}} style={{flex:1,background:"#fef2f2",color:"#dc2626",border:"1px solid #fecaca",borderRadius:8,padding:"7px 0",fontSize:12,fontWeight:700,cursor:"pointer"}}>제외</button>
+            <button onClick={()=>setAskCore(null)} style={{flex:1,background:"#fff",color:"#94a3b8",border:"1px solid #e2e8f0",borderRadius:8,padding:"7px 0",fontSize:12,cursor:"pointer"}}>취소</button>
           </div>}
           <div style={{display:"flex",alignItems:"center",gap:6}}>
             <input type="number" min="1" max="31" value={v.day} onChange={e=>set(c.core,{day:e.target.value})} style={{...inp,width:52,textAlign:"center"}}/>
@@ -712,16 +711,12 @@ function FixedPage({candidates,excluded,skipped,onSave,onExclude,onSkip,onRestor
         <div style={{fontSize:11,color:"#16a34a",fontWeight:700,marginBottom:4}}>✓ 이번 달 입력됨</div>
         {done.map(c=><div key={c.core} style={{fontSize:12,color:"#475569",padding:"2px 0"}}>{c.name} · {c.amount.toLocaleString()}원 (지난 입력 기준)</div>)}
       </div>}
-      {(excluded.length>0||skipped.length>0)&&<div style={{background:"#fff",borderRadius:12,padding:"10px 14px",border:"1px solid #e2e8f0",display:"flex",flexDirection:"column",gap:6}}>
+      {excludedItems.length>0&&<div style={{background:"#fff",borderRadius:12,padding:"10px 14px",border:"1px solid #e2e8f0",display:"flex",flexDirection:"column",gap:6}}>
         <div style={{fontSize:11,color:"#64748b",fontWeight:700}}>제외한 항목</div>
-        {skipped.map(core=><div key={"s"+core} style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569"}}>
-          <span style={{flex:1}}>{core} <span style={{fontSize:10,color:"#b45309"}}>(이번 달만)</span></span>
-          <button onClick={()=>onUnskip(core)} style={{background:"none",border:"none",color:"#2563eb",fontSize:11,cursor:"pointer",textDecoration:"underline",padding:0}}>복원</button>
-        </div>)}
-        {excluded.map(core=><div key={"e"+core} style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#475569"}}>
-          <span style={{flex:1}}>{core} <span style={{fontSize:10,color:"#dc2626"}}>(계속 제외)</span></span>
-          <button onClick={()=>onRestore(core)} style={{background:"none",border:"none",color:"#2563eb",fontSize:11,cursor:"pointer",textDecoration:"underline",padding:0}}>복원</button>
-          <button onClick={()=>onSkip(core,true)} style={{background:"none",border:"none",color:"#b45309",fontSize:11,cursor:"pointer",textDecoration:"underline",padding:0}}>이번 달만 제외</button>
+        {excludedItems.map(it=><div key={it.core} style={{display:"flex",alignItems:"center",gap:10,fontSize:12,color:"#475569"}}>
+          <span style={{flex:1}}>{it.core}</span>
+          <button onClick={()=>onRestore(it)} style={{background:"none",border:"none",color:"#2563eb",fontSize:12,cursor:"pointer",textDecoration:"underline",padding:0}}>복원</button>
+          <button onClick={()=>onHide(it)} style={{background:"none",border:"none",color:"#dc2626",fontSize:12,cursor:"pointer",textDecoration:"underline",padding:0}}>제외</button>
         </div>)}
       </div>}
     </div>
@@ -1422,9 +1417,11 @@ export default function App(){
     return unsub;
   },[]);
   const curMonthKey = todayStr().slice(0,7);
-  const skippedNow = fixedSkip.filter(x=>x.month===curMonthKey).map(x=>x.core);
-  const addSkip = core => setDoc(doc(db,"settings","fixedSkip"), {list:[...fixedSkip.filter(x=>x.month===curMonthKey&&x.core!==core),{core,month:curMonthKey}]});
-  const removeSkip = core => setDoc(doc(db,"settings","fixedSkip"), {list:fixedSkip.filter(x=>x.month===curMonthKey&&x.core!==core)});
+  const skipNow = fixedSkip.filter(x=>x.month===curMonthKey);
+  const skippedNow = skipNow.map(x=>x.core); // 이번 달 후보에서 빠지는 이름 (화면에 숨긴 것 포함)
+  const saveSkip = list => setDoc(doc(db,"settings","fixedSkip"), {list});
+  const addSkip = (core,hidden=false) => saveSkip([...skipNow.filter(x=>x.core!==core),{core,month:curMonthKey,hidden}]);
+  const removeSkip = core => saveSkip(skipNow.filter(x=>x.core!==core));
 
   // 고정비 후보에서 제외한 이름 목록 (settings/fixedExclude)
   const [fixedExclude, setFixedExcludeState] = useState([]);
@@ -1484,6 +1481,11 @@ export default function App(){
   })();
 
   const fixedCandidates = computeFixedCandidates(records, [...fixedExclude, ...skippedNow], new Date());
+  // "제외한 항목" 화면에 보이는 목록: 이번 달 제외(숨기지 않은 것) + 예전에 계속 제외로 저장된 것
+  const excludedItems = [
+    ...skipNow.filter(x=>!x.hidden).map(x=>({core:x.core,legacy:false})),
+    ...fixedExclude.map(core=>({core,legacy:true})),
+  ];
 
   // 결제 완료 카드: 결제일(월별 예외 반영)이 오늘 이전인 카드지출을 결제월별로 묶음 (잔고 계산과 같은 기준, 최근 3개월)
   const paidCard = (()=>{
@@ -1682,7 +1684,7 @@ export default function App(){
   if(page==="settings") return <SettingsPage expCats={expCats} setExpCats={setExpCats} incCats={incCats} setIncCats={setIncCats} onBack={()=>setPage("home")} showToast={showToast} records={records} handleDel={handleDel} cardPayDay={cardPayDay} setCardPayDay={setCardPayDay} payDayOverrides={payDayOverrides} setMonthOverride={setMonthOverride} confirmForeign={confirmForeign} markAllForeignUnconfirmed={markAllForeignUnconfirmed} dupIgnore={dupIgnore} setDupIgnore={setDupIgnore}/>;
   if(page==="upload")   return <UploadPage onImport={async rows=>{ for(const r of rows){ const {id:_,...data}=r; await addDoc(collection(db,"records"),data); } showToast(`${rows.length}건 가져오기 완료 ✓`); setPage("home"); }} onBack={()=>setPage("home")} showToast={showToast}/>;
   if(page==="balance")  return <BalancePage balances={balances} onAdd={handleAddBalance} onDel={handleDelBalance} onBack={()=>setPage("home")} records={records} startBalance={startBalance} setStartBalance={setStartBalance} payDayOverrides={payDayOverrides} paidCard={paidCard}/>;
-  if(page==="fixed") return <FixedPage candidates={fixedCandidates} excluded={fixedExclude} skipped={skippedNow} onSave={saveFixed} onExclude={core=>setFixedExclude([...fixedExclude,core])} onSkip={(core,fromExcluded)=>{ if(fromExcluded) setFixedExclude(fixedExclude.filter(c=>c!==core)); addSkip(core); }} onRestore={core=>setFixedExclude(fixedExclude.filter(c=>c!==core))} onUnskip={removeSkip} onBack={()=>setPage("dashboard")}/>;
+  if(page==="fixed") return <FixedPage candidates={fixedCandidates} excludedItems={excludedItems} onSave={saveFixed} onSkip={core=>addSkip(core)} onRestore={it=>{ if(it.legacy) setFixedExclude(fixedExclude.filter(c=>c!==it.core)); else removeSkip(it.core); }} onHide={it=>{ if(it.legacy) setFixedExclude(fixedExclude.filter(c=>c!==it.core)); addSkip(it.core,true); }} onBack={()=>setPage("dashboard")}/>;
   if(page==="calendar") return <CalendarPage records={records} onBack={()=>setPage("home")} onEdit={r=>{setEditRec(r);setIMode(r.mode||"expense");setPage("input");}}/>;
 
   return <div style={S.root}>
