@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.6.2 (2026-09-12)";
+const APP_VERSION = "v2.7.0 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -951,7 +951,7 @@ function ForeignConfirmRow({r, onConfirm}){
   </div>;
 }
 
-function SettingsPage({expCats,setExpCats,incCats,setIncCats,onBack,showToast,records,handleDel,cardPayDay,setCardPayDay,payDayOverrides,setMonthOverride,confirmForeign,markAllForeignUnconfirmed}){
+function SettingsPage({expCats,setExpCats,incCats,setIncCats,onBack,showToast,records,handleDel,cardPayDay,setCardPayDay,payDayOverrides,setMonthOverride,confirmForeign,markAllForeignUnconfirmed,dupIgnore,setDupIgnore}){
   const [editIdx,setEditIdx]=useState(null); // {type,idx}
   const [payDayInput,setPayDayInput]=useState(cardPayDay);
   const [ovMonth,setOvMonth]=useState("");
@@ -993,8 +993,19 @@ function SettingsPage({expCats,setExpCats,incCats,setIncCats,onBack,showToast,re
       if(!map[key]) map[key]=[];
       map[key].push(r);
     });
-    return Object.values(map).filter(g=>g.length>1).sort((a,b)=>b.length-a.length);
+    const ign = {}; (dupIgnore||[]).forEach(x=>{ ign[x.key]=x.count; });
+    return Object.entries(map)
+      .map(([k,g])=>{ g.key=k; return g; })
+      .filter(g=>g.length>1 && !(ign[g.key]>=g.length)) // 중복 아님 처리한 건수 이하이면 숨김, 건수가 늘면 다시 표시
+      .sort((a,b)=>b.length-a.length);
   })();
+  const ignoreDupGroup=g=>{
+    const r=g[0];
+    const entry={key:g.key,count:g.length,label:`${r.memo||r.category} · ${r.date} · ${Number(r.amount).toLocaleString()}원`};
+    setDupIgnore([...(dupIgnore||[]).filter(x=>x.key!==g.key),entry]);
+    showToast("중복 아님으로 처리됨");
+  };
+  const restoreDup=key=>setDupIgnore((dupIgnore||[]).filter(x=>x.key!==key));
   const delDupGroup=(group,keepOne)=>{
     const targets = keepOne ? group.slice(1) : group;
     targets.forEach(r=>handleDel(r.id));
@@ -1070,8 +1081,16 @@ function SettingsPage({expCats,setExpCats,incCats,setIncCats,onBack,showToast,re
               <button onClick={()=>delDupGroup(g,true)} style={{flex:1,background:"#eff6ff",color:"#2563eb",border:"none",borderRadius:8,padding:"7px 0",fontSize:12,fontWeight:700,cursor:"pointer"}}>1개만 남기고 {g.length-1}개 삭제</button>
               <button onClick={()=>delDupGroup(g,false)} style={{flex:1,background:"#fef2f2",color:"#dc2626",border:"none",borderRadius:8,padding:"7px 0",fontSize:12,fontWeight:700,cursor:"pointer"}}>{g.length}개 전체 삭제</button>
             </div>
+            <button onClick={()=>ignoreDupGroup(g)} style={{background:"#f0fdf4",color:"#16a34a",border:"1px solid #bbf7d0",borderRadius:8,padding:"7px 0",fontSize:12,fontWeight:700,cursor:"pointer"}}>중복 아님 (실제로 {g.length}건 결제)</button>
           </div>;
         })}
+      </div>}
+      {(dupIgnore||[]).length>0&&<div style={{background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:12,padding:"10px 14px",display:"flex",flexDirection:"column",gap:6}}>
+        <div style={{fontSize:12,fontWeight:700,color:"#64748b"}}>중복 아님 처리한 항목 ({dupIgnore.length})</div>
+        {dupIgnore.map(x=>(<div key={x.key} style={{display:"flex",alignItems:"center",gap:8,fontSize:11,color:"#475569"}}>
+          <span style={{flex:1,minWidth:0}}>{x.label} · {x.count}건</span>
+          <button onClick={()=>restoreDup(x.key)} style={{background:"none",border:"none",color:"#2563eb",fontSize:11,cursor:"pointer",textDecoration:"underline",padding:0,whiteSpace:"nowrap"}}>되돌리기</button>
+        </div>))}
       </div>}
       <div style={{background:"#eff6ff",border:"1px solid #bfdbfe",borderRadius:12,padding:"12px 16px",display:"flex",alignItems:"center",gap:10}}>
         <span style={{fontSize:13,color:"#1e293b",fontWeight:700,flex:1}}>💳 카드 결제일(매달 며칠)</span>
@@ -1356,6 +1375,15 @@ export default function App(){
   const setCardPayDay=day=>setDoc(doc(db,"settings","cardConfig"), {payDay:Number(day)});
 
   // Firestore 실시간 구독 - 결제월별 예외 (예: "2026-10"월 결제분은 6일) - 공휴일 등으로 밀린 달만 한 번에 보정
+  // 중복 항목 "중복 아님" 처리 목록 (settings/dupIgnore): [{key,count,label}]
+  const [dupIgnore, setDupIgnoreState] = useState([]);
+  useEffect(()=>{
+    const ref = doc(db,"settings","dupIgnore");
+    const unsub = onSnapshot(ref, snap=>{ setDupIgnoreState(snap.exists()?(snap.data().list||[]):[]); });
+    return unsub;
+  },[]);
+  const setDupIgnore = list => setDoc(doc(db,"settings","dupIgnore"), {list});
+
   // 고정비 후보에서 제외한 이름 목록 (settings/fixedExclude)
   const [fixedExclude, setFixedExcludeState] = useState([]);
   useEffect(()=>{
@@ -1609,7 +1637,7 @@ export default function App(){
   /* 설정 페이지 */
   if(loading||!catLoaded) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"100vh",fontSize:16,color:"#94a3b8"}}>불러오는 중...</div>;
   if(page==="dashboard") return <DashboardPage autoBalance={autoBalance} startBalance={startBalance} upcomingCard={upcomingCard} paidCard={paidCard} fixedInfo={{total:fixedCandidates.length,pending:fixedCandidates.filter(c=>!c.done).length}} spendStats={spendStats} cardMonthly={cardMonthly} onEnter={()=>setPage("home")} onSetupBalance={()=>setPage("balance")} onOpenFixed={()=>setPage("fixed")}/>;
-  if(page==="settings") return <SettingsPage expCats={expCats} setExpCats={setExpCats} incCats={incCats} setIncCats={setIncCats} onBack={()=>setPage("home")} showToast={showToast} records={records} handleDel={handleDel} cardPayDay={cardPayDay} setCardPayDay={setCardPayDay} payDayOverrides={payDayOverrides} setMonthOverride={setMonthOverride} confirmForeign={confirmForeign} markAllForeignUnconfirmed={markAllForeignUnconfirmed}/>;
+  if(page==="settings") return <SettingsPage expCats={expCats} setExpCats={setExpCats} incCats={incCats} setIncCats={setIncCats} onBack={()=>setPage("home")} showToast={showToast} records={records} handleDel={handleDel} cardPayDay={cardPayDay} setCardPayDay={setCardPayDay} payDayOverrides={payDayOverrides} setMonthOverride={setMonthOverride} confirmForeign={confirmForeign} markAllForeignUnconfirmed={markAllForeignUnconfirmed} dupIgnore={dupIgnore} setDupIgnore={setDupIgnore}/>;
   if(page==="upload")   return <UploadPage onImport={async rows=>{ for(const r of rows){ const {id:_,...data}=r; await addDoc(collection(db,"records"),data); } showToast(`${rows.length}건 가져오기 완료 ✓`); setPage("home"); }} onBack={()=>setPage("home")} showToast={showToast}/>;
   if(page==="balance")  return <BalancePage balances={balances} onAdd={handleAddBalance} onDel={handleDelBalance} onBack={()=>setPage("home")} records={records} startBalance={startBalance} setStartBalance={setStartBalance} payDayOverrides={payDayOverrides} paidCard={paidCard}/>;
   if(page==="fixed") return <FixedPage candidates={fixedCandidates} excluded={fixedExclude} onSave={saveFixed} onExclude={core=>setFixedExclude([...fixedExclude,core])} onRestore={core=>setFixedExclude(fixedExclude.filter(c=>c!==core))} onBack={()=>setPage("dashboard")}/>;
