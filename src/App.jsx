@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.7.0 (2026-09-12)";
+const APP_VERSION = "v2.7.1 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -1156,14 +1156,25 @@ function ExpPage({expCats,onSave,editData,onCancel,showToast,cardPayDay}){
   const [paste,setPaste]=useState("");
   const [ps,setPs]=useState("idle");
   const [showDayOverride,setShowDayOverride]=useState(false); // "일자가 달라요" 토글 (기본 숨김)
+  const [confirmedChoice,setConfirmedChoice]=useState(null); // 해외결제 "금액 확정" 체크를 사용자가 직접 바꿨을 때만 값이 들어감
+  // 해외결제 수정 시 확정 여부: 직접 체크한 값 > 금액을 바꿨으면 확정 > 아니면 기존 상태 유지 (결제월만 바꿔도 확정 처리되지 않게)
+  const amountsChanged = !!editData && (
+    Number(form.amount||0)!==Number(editData.amount||0) ||
+    Number(form.wonBase||0)!==Number(editData.wonBase||0) ||
+    Number(form.feeAmount||0)!==Number(editData.feeAmount||0) ||
+    Number(form.foreignAmount||0)!==Number(editData.foreignAmount||0));
+  const effConfirmed = confirmedChoice!==null ? confirmedChoice
+    : editData ? (amountsChanged ? true : editData.confirmed!==false)
+    : true;
   const prev=useRef(null);
-  useEffect(()=>{if(editData&&editData!==prev.current){setForm(editData);setTab("manual");prev.current=editData;}},[editData]);
+  useEffect(()=>{if(editData&&editData!==prev.current){setForm(editData);setTab("manual");setConfirmedChoice(null);prev.current=editData;}},[editData]);
   const blue={bg:"#eff6ff",b:"#3b82f6",c:"#2563eb"}, yel={bg:"#fffbeb",b:"#f59e0b",c:"#d97706"};
   const doSave=()=>{
     if(!form.amount||isNaN(form.amount))return showToast("금액을 입력하세요");
     const data={...form,amount:Number(form.amount)};
-    if(data.foreignCurrency) data.confirmed = (tab==="manual"); // 문자파싱 직후 저장=미확정(추정치), 수동입력/수정 저장=확정
+    if(data.foreignCurrency) data.confirmed = (tab==="manual") ? effConfirmed : false; // 문자파싱 직후 저장=미확정(추정치)
     onSave(data);
+    setConfirmedChoice(null);
     setForm(blankE(expCats[0]));setPaste("");setParsed(null);setPs("idle");
   };
   const doParse=async()=>{
@@ -1211,6 +1222,10 @@ function ExpPage({expCats,onSave,editData,onCancel,showToast,cardPayDay}){
           <span style={{fontSize:13,color:"#0369a1",fontWeight:700}}>합계(청구금액)</span>
           <span style={{fontSize:16,fontWeight:800,color:"#dc2626"}}>{Number(form.amount||0).toLocaleString()}원</span>
         </div>
+        <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#0369a1",fontWeight:700,borderTop:"1px solid #bae6fd",paddingTop:8}}>
+          <input type="checkbox" checked={effConfirmed} onChange={e=>setConfirmedChoice(e.target.checked)} style={{width:18,height:18}}/>
+          금액 확정됨 <span style={{fontWeight:500,color:"#64748b"}}>(해제하면 미확정 목록에 나와요)</span>
+        </label>
       </div>}
       <Row label="날짜"><input type="date" value={form.date} onChange={e=>{const dt=e.target.value; if(form.type==="카드") setForm({...form,date:dt,payDate:computePayDate(dt,true,cardPayDay)}); else setForm({...form,date:dt});}} style={S.inp}/></Row>
       <Row label="유형"><Seg items={EXP_TYPES} value={form.type} onChange={v=>{ if(v==="카드"&&!form.payDate) setForm(f=>({...f,type:v,payDate:computePayDate(f.date,true,cardPayDay)})); else setForm({...form,type:v}); }} ac={blue}/></Row>
