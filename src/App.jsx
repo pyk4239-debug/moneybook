@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.8.0 (2026-09-12)";
+const APP_VERSION = "v2.8.1 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -233,6 +233,15 @@ function CatAddRow({onAdd, acColor}){
 function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorted}){
   const [selTarget, setSelTarget] = useState("개인");
   const [aggMode, setAggMode] = useState("month"); // month | year
+  // 집계표 전용 금액 표기: 1억 이상 "1억8,256만", 1만 이상 "5,432만", 그 미만은 원 단위
+  const fmtAgg = n => {
+    if(n==null) return "";
+    const neg = n<0 ? "-" : "";
+    if(Math.abs(n)<10000) return neg+Math.abs(n).toLocaleString("ko-KR");
+    const man = Math.round(Math.abs(n)/10000);
+    if(man>=10000){ const eok=Math.floor(man/10000), r=man%10000; return neg+eok+"억"+(r?r.toLocaleString("ko-KR")+"만":""); }
+    return neg+man.toLocaleString("ko-KR")+"만";
+  };
   const fmt = n => n==null?"":Number(n).toLocaleString("ko-KR")+"원";
   const fmtM = n => { if(n==null)return""; const a=Math.abs(n),s=n<0?"-":""; return a>=10000?s+Math.round(a/10000)+"만원":s+a.toLocaleString("ko-KR")+"원"; };
 
@@ -295,7 +304,7 @@ function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorte
         </div>
       </div>
       <div style={{display:"flex",fontSize:10,color:"#94a3b8",padding:"0 4px 4px",fontWeight:600}}>
-        <span style={{flex:1.1}}>{aggMode==="year"?"연도":"월"}</span><span style={{flex:1,textAlign:"right"}}>수입</span><span style={{flex:1,textAlign:"right"}}>지출</span><span style={{flex:1,textAlign:"right"}}>잔액</span>
+        <span style={{flex:1.1}}>{aggMode==="year"?"연도":"월"} <span style={{fontWeight:400}}>(원)</span></span><span style={{flex:1,textAlign:"right"}}>수입</span><span style={{flex:1,textAlign:"right"}}>지출</span><span style={{flex:1,textAlign:"right"}}>잔액</span>
       </div>
       <div style={{maxHeight:260,overflowY:"auto"}}>
         {monthly.length===0&&<div style={{textAlign:"center",color:"#94a3b8",fontSize:12,padding:"12px 0"}}>데이터 없음</div>}
@@ -304,9 +313,9 @@ function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorte
           const sel = m.month===fMonth;
           return <div key={m.month} onClick={()=>setFMonth(m.month)} style={{display:"flex",alignItems:"center",padding:"8px 4px",borderTop:"1px solid #f1f5f9",background:sel?"#eff6ff":"transparent",borderRadius:sel?8:0,cursor:"pointer",fontSize:12}}>
             <span style={{flex:1.1,fontWeight:sel?800:600,color:sel?"#2563eb":"#1e293b"}}>{m.month.replace("-",".")}</span>
-            <span style={{flex:1,textAlign:"right",color:"#16a34a",fontWeight:600}}>{m.income?fmtM(m.income):"-"}</span>
-            <span style={{flex:1,textAlign:"right",color:"#dc2626",fontWeight:600}}>{m.expense?fmtM(m.expense):"-"}</span>
-            <span style={{flex:1,textAlign:"right",color:bal>=0?"#2563eb":"#dc2626",fontWeight:700}}>{fmtM(bal)}</span>
+            <span style={{flex:1,textAlign:"right",color:"#16a34a",fontWeight:600}}>{m.income?fmtAgg(m.income):"-"}</span>
+            <span style={{flex:1,textAlign:"right",color:"#dc2626",fontWeight:600}}>{m.expense?fmtAgg(m.expense):"-"}</span>
+            <span style={{flex:1,textAlign:"right",color:bal>=0?"#2563eb":"#dc2626",fontWeight:700}}>{fmtAgg(bal)}</span>
           </div>;
         })}
         {aggMode==="year"&&yearly.map(y=>{
@@ -314,9 +323,9 @@ function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorte
           const sel = fMonth.slice(0,4)===y.year;
           return <div key={y.year} onClick={()=>{ setFMonth(y.latestMonth); setAggMode("month"); }} style={{display:"flex",alignItems:"center",padding:"10px 4px",borderTop:"1px solid #f1f5f9",background:sel?"#eff6ff":"transparent",borderRadius:sel?8:0,cursor:"pointer",fontSize:12}}>
             <span style={{flex:1.1,fontWeight:sel?800:700,color:sel?"#2563eb":"#1e293b"}}>{y.year}년<span style={{display:"block",fontSize:9,color:"#94a3b8",fontWeight:500}}>{y.months}개월</span></span>
-            <span style={{flex:1,textAlign:"right",color:"#16a34a",fontWeight:600}}>{y.income?fmtM(y.income):"-"}</span>
-            <span style={{flex:1,textAlign:"right",color:"#dc2626",fontWeight:600}}>{y.expense?fmtM(y.expense):"-"}</span>
-            <span style={{flex:1,textAlign:"right",color:bal>=0?"#2563eb":"#dc2626",fontWeight:700}}>{fmtM(bal)}</span>
+            <span style={{flex:1,textAlign:"right",color:"#16a34a",fontWeight:600}}>{y.income?fmtAgg(y.income):"-"}</span>
+            <span style={{flex:1,textAlign:"right",color:"#dc2626",fontWeight:600}}>{y.expense?fmtAgg(y.expense):"-"}</span>
+            <span style={{flex:1,textAlign:"right",color:bal>=0?"#2563eb":"#dc2626",fontWeight:700}}>{fmtAgg(bal)}</span>
           </div>;
         })}
       </div>
