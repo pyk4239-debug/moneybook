@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.8.2 (2026-09-12)";
+const APP_VERSION = "v2.8.3 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -852,7 +852,7 @@ function CalendarPage({records,onBack,onEdit}){
   </div>;
 }
 
-function BalancePage({balances,onAdd,onDel,onBack,records,startBalance,setStartBalance,payDayOverrides,paidCard}){
+function BalancePage({balances,onAdd,onDel,onBack,records,startBalance,setStartBalance,payDayOverrides}){
   const today=()=>{const n=new Date();return`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-${String(n.getDate()).padStart(2,"0")}`;};
   const [date,setDate]   = useState(today());
   const [label,setLabel] = useState("");
@@ -923,12 +923,6 @@ function BalancePage({balances,onAdd,onDel,onBack,records,startBalance,setStartB
       </div>
       <div style={{fontSize:28,fontWeight:800,marginTop:4}}>{Number(autoBalance).toLocaleString()}원</div>
       <div style={{fontSize:11,opacity:0.75,marginTop:4}}>시작 {startBalance.date} · {Number(startBalance.amount).toLocaleString()}원 기준</div>
-    </div>}
-
-    {/* 결제 완료 카드 (통장 출금액 대조용) */}
-    {startBalance&&!editStart&&<div style={{margin:"0 20px 16px",background:"#fff",borderRadius:14,padding:"14px 20px",border:"1px solid #e2e8f0"}}>
-      <div style={{fontSize:12,color:"#64748b",fontWeight:700,marginBottom:6}}>✅ 결제 완료 카드 <span style={{fontSize:10,color:"#94a3b8",fontWeight:500}}>통장 출금액과 대조해보세요</span></div>
-      <PaidCardList paidCard={paidCard}/>
     </div>}
 
     {/* 실제(수동) 확인 잔고 + 차액 */}
@@ -1722,7 +1716,7 @@ export default function App(){
   if(page==="dashboard") return <DashboardPage autoBalance={autoBalance} startBalance={startBalance} upcomingCard={upcomingCard} paidCard={paidCard} fixedInfo={{total:fixedCandidates.length,pending:fixedCandidates.filter(c=>!c.done).length}} spendStats={spendStats} cardMonthly={cardMonthly} onEnter={()=>setPage("home")} onSetupBalance={()=>setPage("balance")} onOpenFixed={()=>setPage("fixed")}/>;
   if(page==="settings") return <SettingsPage expCats={expCats} setExpCats={setExpCats} incCats={incCats} setIncCats={setIncCats} onBack={()=>setPage("home")} showToast={showToast} records={records} handleDel={handleDel} cardPayDay={cardPayDay} setCardPayDay={setCardPayDay} payDayOverrides={payDayOverrides} setMonthOverride={setMonthOverride} confirmForeign={confirmForeign} markAllForeignUnconfirmed={markAllForeignUnconfirmed} dupIgnore={dupIgnore} setDupIgnore={setDupIgnore}/>;
   if(page==="upload")   return <UploadPage onImport={async rows=>{ for(const r of rows){ const {id:_,...data}=r; await addDoc(collection(db,"records"),data); } showToast(`${rows.length}건 가져오기 완료 ✓`); setPage("home"); }} onBack={()=>setPage("home")} showToast={showToast}/>;
-  if(page==="balance")  return <BalancePage balances={balances} onAdd={handleAddBalance} onDel={handleDelBalance} onBack={()=>setPage("home")} records={records} startBalance={startBalance} setStartBalance={setStartBalance} payDayOverrides={payDayOverrides} paidCard={paidCard}/>;
+  if(page==="balance")  return <BalancePage balances={balances} onAdd={handleAddBalance} onDel={handleDelBalance} onBack={()=>setPage("home")} records={records} startBalance={startBalance} setStartBalance={setStartBalance} payDayOverrides={payDayOverrides}/>;
   if(page==="fixed") return <FixedPage candidates={fixedCandidates} excludedItems={excludedItems} onSave={saveFixed} onSkip={core=>addSkip(core)} onRestore={it=>{ if(it.legacy) setFixedExclude(fixedExclude.filter(c=>c!==it.core)); else removeSkip(it.core); }} onHide={it=>{ if(it.legacy) setFixedExclude(fixedExclude.filter(c=>c!==it.core)); addSkip(it.core,true); }} onBack={()=>setPage("dashboard")}/>;
   if(page==="calendar") return <CalendarPage records={records} onBack={()=>setPage("home")} onEdit={r=>{setEditRec(r);setIMode(r.mode||"expense");setPage("input");}}/>;
 
