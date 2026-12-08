@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.8.1 (2026-09-12)";
+const APP_VERSION = "v2.8.2 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -76,7 +76,7 @@ function computePayDate(purchaseDateStr, nextMonth, payDay){
 }
 
 const fmt   = n => n==null?"":Number(n).toLocaleString("ko-KR")+"원";
-const fmtM  = n => { if(n==null)return""; const a=Math.abs(n),s=n<0?"-":""; return a>=10000?s+Math.round(a/10000)+"만원":s+a.toLocaleString("ko-KR")+"원"; };
+const fmtM = n => { if(n==null)return""; const neg=n<0?"-":"", a=Math.abs(n); if(a<10000) return neg+a.toLocaleString("ko-KR")+"원"; const man=Math.round(a/10000); if(man>=10000){ const eok=Math.floor(man/10000), r=man%10000; return neg+eok+"억"+(r?r.toLocaleString("ko-KR")+"만":"")+"원"; } return neg+man.toLocaleString("ko-KR")+"만원"; };
 const fmtD  = d => { if(!d)return""; const[,m,v]=d.split("-"); return`${m}/${v}`; };
 const today = () => {
   const d = new Date();
@@ -243,7 +243,7 @@ function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorte
     return neg+man.toLocaleString("ko-KR")+"만";
   };
   const fmt = n => n==null?"":Number(n).toLocaleString("ko-KR")+"원";
-  const fmtM = n => { if(n==null)return""; const a=Math.abs(n),s=n<0?"-":""; return a>=10000?s+Math.round(a/10000)+"만원":s+a.toLocaleString("ko-KR")+"원"; };
+  // fmtM: 파일 상단의 공통 함수 사용
 
   // 대상별 합계
   const targetTotals = ["개인","가족","기타"].map(t=>({
@@ -341,7 +341,7 @@ function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorte
       {[["수입",mIT,"#16a34a"],["지출",mET,"#dc2626"],["잔액",mIT-mET,mIT-mET>=0?"#2563eb":"#dc2626"]].map(([l,v,c])=>(
         <div key={l} style={{flex:1,textAlign:"center"}}>
           <div style={{fontSize:11,color:"#94a3b8",marginBottom:4}}>{l}</div>
-          <div style={{fontSize:16,fontWeight:800,color:c}}>{fmtM(v)}</div>
+          <div style={{fontSize:fmtM(v).length>8?13:16,fontWeight:800,color:c}}>{fmtM(v)}</div>
         </div>
       ))}
     </div>
@@ -1791,7 +1791,7 @@ export default function App(){
         {[["수입",income,"#22c55e","#16a34a"],["지출",expense,"#ef4444","#dc2626"],["잔액",income-expense,"#3b82f6",income-expense>=0?"#2563eb":"#dc2626"]].map(([l,v,bc,tc2])=>(
           <div key={l} style={{...S.sumCard,borderTop:`3px solid ${bc}`}}>
             <div style={{fontSize:11,color:"#94a3b8",marginBottom:5,fontWeight:500}}>{l}</div>
-            <div style={{fontSize:16,fontWeight:800,color:tc2}}>{fmtM(v)}</div>
+            <div style={{fontSize:fmtM(v).length>8?13:16,fontWeight:800,color:tc2}}>{fmtM(v)}</div>
           </div>
         ))}
       </div>
