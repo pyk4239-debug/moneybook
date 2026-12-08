@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.8.3 (2026-09-12)";
+const APP_VERSION = "v2.8.4 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -937,6 +937,7 @@ function BalancePage({balances,onAdd,onDel,onBack,records,startBalance,setStartB
     <div style={{margin:"0 20px 16px",background:"#fff",borderRadius:14,padding:"16px",border:"1px solid #e2e8f0",display:"flex",flexDirection:"column",gap:10}}>
       <div style={{fontSize:13,fontWeight:700,color:"#1e293b"}}>실제 잔고 확인 기록 추가</div>
       <div style={{fontSize:11,color:"#94a3b8",marginTop:-6}}>은행 앱에서 실제 잔고 확인 후 입력 → 위 자동계산이랑 맞는지 대조</div>
+      <div style={{fontSize:12,fontWeight:700,color:"#b45309",background:"#fffbeb",border:"1px solid #fde68a",borderRadius:8,padding:"8px 10px"}}>📌 매월 10~14일 사이에 꼭 기록하세요 (15일 입금 전 잔고 기준)</div>
       <input type="date" value={date} onChange={e=>setDate(e.target.value)} style={{padding:"10px 12px",borderRadius:8,border:"1px solid #e2e8f0",fontSize:14}}/>
       <input type="text" placeholder="계좌명 (예: 주거래, 사업자통장) — 생략가능" value={label} onChange={e=>setLabel(e.target.value)} style={{padding:"10px 12px",borderRadius:8,border:"1px solid #e2e8f0",fontSize:14}}/>
       <input type="number" placeholder="실제 잔고 (원)" value={amount} onChange={e=>setAmount(e.target.value)} style={{padding:"10px 12px",borderRadius:8,border:"1px solid #e2e8f0",fontSize:14}}/>
