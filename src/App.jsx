@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.9.1 (2026-09-12)";
+const APP_VERSION = "v2.10.0 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -631,6 +631,7 @@ function DashboardPage({autoBalance,startBalance,upcomingCard,paidCard,fixedInfo
   const pct = (cur,pre) => pre>0 ? Math.round((cur-pre)/pre*100) : null;
   const monthPct = pct(spendStats.curMonth, spendStats.preMonth);
   const dayPct   = pct(spendStats.curDay,   spendStats.preDay);
+  const weekPct  = pct(spendStats.curWeek,  spendStats.preWeek);
   const Trend = ({p}) => p==null?null:<span style={{fontSize:12,fontWeight:700,marginLeft:6,color:p>0?"#dc2626":"#2563eb"}}>{p>0?"▲":"▼"}{Math.abs(p)}%</span>;
   const maxCard = Math.max(1, ...cardMonthly.map(m=>m.total));
   const fmtMan = n => n>=10000 ? `${Math.round(n/10000)}만` : n.toLocaleString();
@@ -674,6 +675,11 @@ function DashboardPage({autoBalance,startBalance,upcomingCard,paidCard,fixedInfo
           <div style={{fontSize:11,color:"#64748b",fontWeight:600}}>당일 지출</div>
           <div style={{fontSize:18,fontWeight:800,color:"#1e293b",marginTop:2}}>{spendStats.curDay.toLocaleString()}원<Trend p={dayPct}/></div>
           <div style={{fontSize:10,color:"#cbd5e1",marginTop:2}}>전일 {spendStats.preDay.toLocaleString()}원</div>
+        </div>
+        <div style={{gridColumn:"1 / -1",background:"#fff",borderRadius:14,padding:"14px 16px",boxShadow:"0 4px 16px rgba(0,0,0,0.06)"}}>
+          <div style={{fontSize:11,color:"#64748b",fontWeight:600}}>주간 지출 <span style={{fontWeight:400,color:"#94a3b8"}}>(월~{spendStats.dowName})</span></div>
+          <div style={{fontSize:18,fontWeight:800,color:"#1e293b",marginTop:2}}>{spendStats.curWeek.toLocaleString()}원<Trend p={weekPct}/></div>
+          <div style={{fontSize:10,color:"#cbd5e1",marginTop:2}}>전주 월~{spendStats.dowName}까지 {spendStats.preWeek.toLocaleString()}원</div>
         </div>
       </div>
 
@@ -1585,16 +1591,27 @@ export default function App(){
     const cutoffDay = Math.min(todayDay, daysInPrevMonth); // 전월도 "오늘과 같은 날짜"까지만 비교
     const yd = new Date(t); yd.setDate(yd.getDate()-1);
     const yestD = `${yd.getFullYear()}-${String(yd.getMonth()+1).padStart(2,"0")}-${String(yd.getDate()).padStart(2,"0")}`;
+    // 주간(월요일 시작): 이번 주 월~오늘 vs 전주 월~같은 요일
+    const dstr = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    const offset = (t.getDay()+6)%7; // 월=0 ... 일=6
+    const wkStart = new Date(t); wkStart.setDate(t.getDate()-offset);
+    const pwStart = new Date(wkStart); pwStart.setDate(wkStart.getDate()-7);
+    const pwEnd = new Date(pwStart); pwEnd.setDate(pwStart.getDate()+offset);
+    const wkStartD=dstr(wkStart), pwStartD=dstr(pwStart), pwEndD=dstr(pwEnd);
+    const dowName = ["일","월","화","수","목","금","토"][t.getDay()];
+    let curWeek=0, preWeek=0;
     let curMonth=0, preMonth=0, curDay=0, preDay=0;
     records.forEach(r=>{
       if(r.mode!=="expense"||!r.date) return;
       const amt=Number(r.amount||0);
+      if(r.date>=wkStartD && r.date<=todayD) curWeek+=amt;
+      if(r.date>=pwStartD && r.date<=pwEndD) preWeek+=amt;
       if(r.date.startsWith(thisMonth) && Number(r.date.slice(8,10))<=todayDay) curMonth+=amt;
       if(r.date.startsWith(prevMonth) && Number(r.date.slice(8,10))<=cutoffDay) preMonth+=amt;
       if(r.date===todayD) curDay+=amt;
       if(r.date===yestD) preDay+=amt;
     });
-    return { curMonth, preMonth, curDay, preDay, cutoffDay };
+    return { curMonth, preMonth, curDay, preDay, cutoffDay, curWeek, preWeek, dowName };
   })();
 
   // 최근 6개월 카드 사용량 (구매일 기준, 대시보드 막대그래프용)
