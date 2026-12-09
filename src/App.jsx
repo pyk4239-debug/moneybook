@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.9.0 (2026-09-12)";
+const APP_VERSION = "v2.9.1 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -333,7 +333,7 @@ function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorte
 
     {/* 월 선택 */}
     <div style={{padding:"14px 20px 10px"}}>
-      <input type="month" value={fMonth} onChange={e=>setFMonth(e.target.value)} style={{width:"100%",boxSizing:"border-box",background:"#f8fafc",border:"1.5px solid #e2e8f0",color:"#1e293b",borderRadius:8,padding:"8px 12px",fontSize:14}}/>
+      <MonthPicker value={fMonth} onChange={setFMonth}/>
     </div>
 
     {/* 수입/지출 요약 */}
@@ -569,7 +569,7 @@ function UploadPage({onImport, onBack, showToast}){
 
 /* ── 설정 화면 ── */
 // 터치식 월 선택기: 버튼을 누르면 연도 ◀▶ + 1~12월 버튼이 열려요 (회전식 대신)
-function MonthPicker({value,onChange,flex=1,align="left"}){
+function MonthPicker({value,onChange,flex=1,align="left",placeholder="월 선택"}){
   const [open,setOpen] = useState(false);
   const [year,setYear] = useState(()=>Number((value||todayStr()).slice(0,4)));
   const [vy,vm] = (value||todayStr().slice(0,7)).split("-").map(Number);
@@ -577,7 +577,7 @@ function MonthPicker({value,onChange,flex=1,align="left"}){
   const toggle = () => { setYear(vy); setOpen(o=>!o); };
   return <div style={{position:"relative",flex}}>
     <button onClick={toggle} style={{width:"100%",boxSizing:"border-box",background:"#f8fafc",border:"1.5px solid #e2e8f0",color:"#1e293b",borderRadius:8,padding:"8px 10px",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-      <span>{vy}년 {vm}월</span><span style={{color:"#94a3b8",fontSize:10}}>{open?"▲":"▼"}</span>
+      <span style={{color:value?"#1e293b":"#94a3b8"}}>{value?`${vy}년 ${vm}월`:placeholder}</span><span style={{color:"#94a3b8",fontSize:10}}>{open?"▲":"▼"}</span>
     </button>
     {open&&<>
       <div onClick={()=>setOpen(false)} style={{position:"fixed",top:0,left:0,right:0,bottom:0,zIndex:40}}/>
@@ -1185,7 +1185,7 @@ function SettingsPage({expCats,setExpCats,incCats,setIncCats,onBack,showToast,re
           </div>
         ))}
         <div style={{display:"flex",gap:6}}>
-          <input type="month" value={ovMonth} onChange={e=>setOvMonth(e.target.value)} style={{flex:1,padding:"6px 8px",borderRadius:8,border:"1px solid #e2e8f0",fontSize:13}}/>
+          <MonthPicker value={ovMonth} onChange={setOvMonth} flex={1}/>
           <input type="number" min="1" max="31" placeholder="일" value={ovDay} onChange={e=>setOvDay(e.target.value)} style={{width:50,padding:"6px 8px",borderRadius:8,border:"1px solid #e2e8f0",fontSize:13,textAlign:"center"}}/>
           <button onClick={()=>{ if(!ovMonth||!ovDay) return; setMonthOverride(ovMonth,ovDay); setOvMonth(""); setOvDay(""); }} style={{background:"#f59e0b",color:"#fff",border:"none",borderRadius:8,padding:"6px 14px",fontSize:13,fontWeight:700,cursor:"pointer"}}>등록</button>
         </div>
@@ -1306,7 +1306,7 @@ function ExpPage({expCats,onSave,editData,onCancel,showToast,cardPayDay}){
       <Row label="날짜"><input type="date" value={form.date} onChange={e=>{const dt=e.target.value; if(form.type==="카드") setForm({...form,date:dt,payDate:computePayDate(dt,true,cardPayDay)}); else setForm({...form,date:dt});}} style={S.inp}/></Row>
       <Row label="유형"><Seg items={EXP_TYPES} value={form.type} onChange={v=>{ if(v==="카드"&&!form.payDate) setForm(f=>({...f,type:v,payDate:computePayDate(f.date,true,cardPayDay)})); else setForm({...form,type:v}); }} ac={blue}/></Row>
       {form.type==="카드"&&<>
-        <Row label="결제월"><input type="month" value={form.payDate?form.payDate.slice(0,7):""} onChange={e=>setForm({...form,payDate:buildPayDate(e.target.value, form.payDate?Number(form.payDate.slice(8,10)):cardPayDay)})} style={S.inp}/></Row>
+        <Row label="결제월"><MonthPicker value={form.payDate?form.payDate.slice(0,7):""} onChange={mv=>setForm({...form,payDate:buildPayDate(mv, form.payDate?Number(form.payDate.slice(8,10)):cardPayDay)})} flex={1} align="right"/></Row>
         {!showDayOverride&&<button onClick={()=>setShowDayOverride(true)} style={{alignSelf:"flex-start",background:"none",border:"none",color:"#94a3b8",fontSize:12,cursor:"pointer",padding:0,textDecoration:"underline"}}>일자가 달라요 (기본 {cardPayDay}일)</button>}
         {showDayOverride&&<Row label="일(며칠)"><input type="number" min="1" max="31" placeholder={String(cardPayDay)} value={form.payDate?Number(form.payDate.slice(8,10)):""} onChange={e=>setForm({...form,payDate:buildPayDate(form.payDate?form.payDate.slice(0,7):computePayDate(form.date,true,cardPayDay).slice(0,7), e.target.value)})} style={{...S.inp,minWidth:0}}/></Row>}
       </>}
@@ -1367,7 +1367,7 @@ function ExpPage({expCats,onSave,editData,onCancel,showToast,cardPayDay}){
           </div>
         </div>}
         <Row label="날짜"><input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value,payDate:computePayDate(e.target.value,true,cardPayDay)})} style={S.inp}/></Row>
-        <Row label="결제월"><input type="month" value={form.payDate?form.payDate.slice(0,7):""} onChange={e=>setForm({...form,payDate:buildPayDate(e.target.value, form.payDate?Number(form.payDate.slice(8,10)):cardPayDay)})} style={S.inp}/></Row>
+        <Row label="결제월"><MonthPicker value={form.payDate?form.payDate.slice(0,7):""} onChange={mv=>setForm({...form,payDate:buildPayDate(mv, form.payDate?Number(form.payDate.slice(8,10)):cardPayDay)})} flex={1} align="right"/></Row>
         {!showDayOverride&&<button onClick={()=>setShowDayOverride(true)} style={{alignSelf:"flex-start",background:"none",border:"none",color:"#94a3b8",fontSize:12,cursor:"pointer",padding:0,textDecoration:"underline"}}>일자가 달라요 (기본 {cardPayDay}일)</button>}
         {showDayOverride&&<Row label="일(며칠)"><input type="number" min="1" max="31" placeholder={String(cardPayDay)} value={form.payDate?Number(form.payDate.slice(8,10)):""} onChange={e=>setForm({...form,payDate:buildPayDate(form.payDate?form.payDate.slice(0,7):computePayDate(form.date,true,cardPayDay).slice(0,7), e.target.value)})} style={{...S.inp,minWidth:0}}/></Row>}
         {!form.foreignCurrency&&<Row label="금액"><input type="number" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} style={S.inp}/></Row>}
