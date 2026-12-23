@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.10.0 (2026-09-12)";
+const APP_VERSION = "v2.10.1 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -1565,9 +1565,9 @@ export default function App(){
     const byMonth = {};
     records.forEach(r=>{
       if(r.type!=="카드"||r.mode!=="expense") return;
+      if(!r.payDate) return; // 결제일이 지정된 카드건만 (결제일 기능 이전의 옛 기록은 제외). 시작잔고 날짜와 무관하게 이력 표시
       const d = effDate(r);
       if(!d || d>t) return;
-      if(startBalance && d<startBalance.date) return;
       const mo = d.slice(0,7);
       if(!byMonth[mo]) byMonth[mo] = {month:mo,total:0,dates:new Set(),items:[]};
       byMonth[mo].total += Number(r.amount||0);
