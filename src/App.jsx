@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.10.1 (2026-09-12)";
+const APP_VERSION = "v2.11.0 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -1424,6 +1424,12 @@ export default function App(){
   const [fMode,   setFMode]   = useState("전체");
   const [fSearch, setFSearch] = useState("");
   const [showFilter, setShowFilter] = useState(false);
+  // 제외하고 보기: 대상/유형/카테고리 제외 + N만원 이상 제외
+  const [exTarget, setExTarget] = useState([]);
+  const [exType,   setExType]   = useState([]);
+  const [exCat,    setExCat]    = useState([]);
+  const [exMin,    setExMin]    = useState(""); // 만원 단위
+  const toggleIn = (arr,setArr,v) => setArr(arr.includes(v)?arr.filter(x=>x!==v):[...arr,v]);
   const [clipPopup, setClipPopup] = useState(null); // 클립보드 파싱 팝업 데이터
   const [toast,   setToast]   = useState("");
   const [balances, setBalances] = useState([]);
@@ -1741,9 +1747,12 @@ export default function App(){
     if(fRange==="month") dm = !!r.date?.startsWith(fMonth);
     else if(fRange==="range") dm = r.date>=fFrom+"-01" && r.date<=fTo+"-31";
     // fRange==="all" → dm=true
-    return dm&&tm&&tym&&mm2&&sm;
+    const exMinWon = Number(exMin)>0 ? Number(exMin)*10000 : 0;
+    const ex = exTarget.includes(r.target) || exType.includes(r.type) || exCat.includes(r.category) || (exMinWon>0 && Number(r.amount||0)>=exMinWon);
+    return dm&&tm&&tym&&mm2&&sm&&!ex;
   });
-  const activeFilters=[fTarget,fType,fMode].filter(v=>v!=="전체").length;
+  const exCount = exTarget.length+exType.length+exCat.length+(Number(exMin)>0?1:0);
+  const activeFilters=[fTarget,fType,fMode].filter(v=>v!=="전체").length + exCount;
   const income  =filtered.filter(r=>r.mode==="income") .reduce((s,r)=>s+Number(r.amount||0),0);
   const expense =filtered.filter(r=>r.mode==="expense").reduce((s,r)=>s+Number(r.amount||0),0);
   const mRecs=sorted.filter(r=>r.date?.startsWith(fMonth));
@@ -1829,7 +1838,24 @@ export default function App(){
             </div>
           </div>
         ))}
-        <button onClick={()=>{setFTarget("전체");setFType("전체");setFMode("전체");}} style={{background:"none",border:"1px solid #e2e8f0",borderRadius:8,padding:"6px",fontSize:12,color:"#94a3b8",cursor:"pointer"}}>🔄 필터 초기화</button>
+        {/* 제외하고 보기 */}
+        <div style={{borderTop:"1px dashed #e2e8f0",paddingTop:10,display:"flex",flexDirection:"column",gap:8}}>
+          <div style={{fontSize:12,fontWeight:800,color:"#dc2626"}}>🚫 제외하고 보기 <span style={{fontWeight:500,color:"#94a3b8"}}>(누르면 빼고 합계·목록 계산)</span></div>
+          {[["대상",TARGETS,exTarget,setExTarget],["유형",EXP_TYPES,exType,setExType],["카테고리",[...new Set([...expCats,...incCats])],exCat,setExCat]].map(([label,opts,arr,setArr])=>(
+            <div key={label} style={{display:"flex",alignItems:"flex-start",gap:8}}>
+              <span style={{fontSize:12,color:"#64748b",minWidth:44,fontWeight:600,paddingTop:5}}>{label}</span>
+              <div style={{display:"flex",gap:6,flexWrap:"wrap",flex:1}}>
+                {opts.map(v=>{const on=arr.includes(v); return <button key={v} onClick={()=>toggleIn(arr,setArr,v)} style={{padding:"5px 10px",borderRadius:8,fontSize:12,fontWeight:600,cursor:"pointer",border:on?"1.5px solid #dc2626":"1.5px solid #e2e8f0",background:on?"#fef2f2":"#fff",color:on?"#dc2626":"#94a3b8",textDecoration:on?"line-through":"none"}}>{v}</button>;})}
+              </div>
+            </div>
+          ))}
+          <div style={{display:"flex",alignItems:"center",gap:8}}>
+            <span style={{fontSize:12,color:"#64748b",minWidth:44,fontWeight:600}}>큰금액</span>
+            <input type="number" min="0" placeholder="예: 500" value={exMin} onChange={e=>setExMin(e.target.value)} style={{width:90,padding:"6px 8px",borderRadius:8,border:exMin?"1.5px solid #dc2626":"1.5px solid #e2e8f0",fontSize:13,textAlign:"right",boxSizing:"border-box"}}/>
+            <span style={{fontSize:12,color:"#64748b"}}>만원 이상 거래 제외</span>
+          </div>
+        </div>
+        <button onClick={()=>{setFTarget("전체");setFType("전체");setFMode("전체");setExTarget([]);setExType([]);setExCat([]);setExMin("");}} style={{background:"none",border:"1px solid #e2e8f0",borderRadius:8,padding:"6px",fontSize:12,color:"#94a3b8",cursor:"pointer"}}>🔄 필터 초기화</button>
       </div>}
       <div style={S.sumRow}>
         {[["수입",income,"#22c55e","#16a34a"],["지출",expense,"#ef4444","#dc2626"],["잔액",income-expense,"#3b82f6",income-expense>=0?"#2563eb":"#dc2626"]].map(([l,v,bc,tc2])=>(
@@ -1847,6 +1873,7 @@ export default function App(){
             {fRange==="month"&&<span style={{color:"#475569"}}> ({fMonth})</span>}
             {fRange==="range"&&<span style={{color:"#475569"}}> ({fFrom}~{fTo})</span>}
             {fRange==="all"&&<span style={{color:"#475569"}}> (전체 기간)</span>}
+            {exCount>0&&<span style={{color:"#dc2626",fontWeight:600}}> · 제외 {exCount}개 적용중</span>}
           </span>
           <span style={{fontSize:13,color:"#dc2626",fontWeight:700}}>지출합계 {fmt(expense)}</span>
         </div>
