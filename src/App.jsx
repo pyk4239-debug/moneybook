@@ -15,7 +15,7 @@ const db = getFirestore(firebaseApp);
 
 const DEFAULT_EXP = ["식비","교통비","쇼핑","의료","문화·여가","통신","교육","주거·관리비","기타"];
 const DEFAULT_INC = ["급여","부업","이자","기타수입"];
-const TARGETS     = ["개인","가족","기타"];
+const TARGETS     = ["개인","가족","회사","기타"];
 const EXP_TYPES   = ["카드","현금","은행"];
 const INC_TYPES   = ["은행입금","현금수입"];
 const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.11.0 (2026-09-12)";
+const APP_VERSION = "v2.11.1 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -246,7 +246,7 @@ function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorte
   // fmtM: 파일 상단의 공통 함수 사용
 
   // 대상별 합계
-  const targetTotals = ["개인","가족","기타"].map(t=>({
+  const targetTotals = TARGETS.map(t=>({
     target: t,
     total: mExp.filter(r=>r.target===t).reduce((s,r)=>s+Number(r.amount),0),
   }));
@@ -265,7 +265,7 @@ function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorte
     cat:c, total:mInc.filter(r=>r.category===c).reduce((s,r)=>s+Number(r.amount),0)
   })).filter(x=>x.total>0);
 
-  const tColors = {"개인":["#3b82f6","#60a5fa"],"가족":["#f59e0b","#fbbf24"],"기타":["#8b5cf6","#a78bfa"]};
+  const tColors = {"개인":["#3b82f6","#60a5fa"],"가족":["#f59e0b","#fbbf24"],"회사":["#10b981","#34d399"],"기타":["#8b5cf6","#a78bfa"]};
 
   // 월별 집계 (전체 기간, 최신월 먼저)
   const monthly = (()=>{
@@ -358,7 +358,7 @@ function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorte
             boxShadow:"0 1px 4px #0000000d",
           }}>
             <div style={{fontSize:11,color:selTarget===target?tColors[target][0]:"#94a3b8",fontWeight:700,marginBottom:4}}>{target}</div>
-            <div style={{fontSize:14,fontWeight:800,color:selTarget===target?tColors[target][0]:"#1e293b"}}>{fmtM(total)}</div>
+            <div style={{fontSize:fmtM(total).length>8?11:14,fontWeight:800,color:selTarget===target?tColors[target][0]:"#1e293b"}}>{fmtM(total)}</div>
           </button>
         ))}
       </div>
