@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.11.1 (2026-09-12)";
+const APP_VERSION = "v2.12.0 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -178,8 +178,8 @@ async function parseCard(txt) {
 }
 
 function dlCSV(rows) {
-  const hdr=["날짜","구분","유형","카테고리","대상","금액","메모"];
-  const body=rows.map(r=>[r.date,r.mode==="income"?"수입":"지출",r.type,r.category,r.mode==="income"?"":(r.target||""),r.amount,r.memo||""]);
+  const hdr=["날짜","구분","유형","카테고리","대상","금액","메모","제외"];
+  const body=rows.map(r=>[r.date,r.mode==="income"?"수입":"지출",r.type,r.category,r.mode==="income"?"":(r.target||""),r.amount,r.memo||"",r.excluded?"제외":""]);
   const csv=[hdr,...body].map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"}));
   a.download=`가계부_${new Date().toISOString().slice(0,7)}.csv`; a.click();
@@ -230,7 +230,7 @@ function CatAddRow({onAdd, acColor}){
 }
 
 /* ── 통계 페이지 ── */
-function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorted}){
+function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorted,csvMonth,csvAll}){
   const [selTarget, setSelTarget] = useState("개인");
   const [aggMode, setAggMode] = useState("month"); // month | year
   // 집계표 전용 금액 표기: 1억 이상 "1억8,256만", 1만 이상 "5,432만", 그 미만은 원 단위
@@ -434,10 +434,10 @@ function StatsPage({mRecs,mExp,mInc,mET,mIT,expCats,fMonth,setFMonth,dlCSV,sorte
 
     {/* 다운로드 */}
     <div style={{padding:"0 16px 20px",display:"flex",flexDirection:"column",gap:10}}>
-      <button onClick={()=>dlCSV(mRecs)} style={{background:"#0f766e",color:"#fff",border:"none",borderRadius:12,padding:"13px",fontSize:15,fontWeight:700,cursor:"pointer"}}>
+      <button onClick={()=>dlCSV(csvMonth)} style={{background:"#0f766e",color:"#fff",border:"none",borderRadius:12,padding:"13px",fontSize:15,fontWeight:700,cursor:"pointer"}}>
         📥 이번 달({fMonth.replace("-","년 ")}월) 다운로드
       </button>
-      <button onClick={()=>dlCSV(sorted)} style={{background:"#475569",color:"#fff",border:"none",borderRadius:12,padding:"13px",fontSize:15,fontWeight:700,cursor:"pointer"}}>
+      <button onClick={()=>dlCSV(csvAll)} style={{background:"#475569",color:"#fff",border:"none",borderRadius:12,padding:"13px",fontSize:15,fontWeight:700,cursor:"pointer"}}>
         📦 전체 내역 다운로드
       </button>
     </div>
@@ -466,7 +466,7 @@ function UploadPage({onImport, onBack, showToast}){
         cur+=ch;
       }
       cols.push(cur.trim());
-      const [date,구분,type,category,target,amountRaw,memo] = cols;
+      const [date,구분,type,category,target,amountRaw,memo,제외] = cols;
       const amount = parseInt((amountRaw||"").replace(/,/g,""), 10);
       if(!date||!구분||isNaN(amount)) return null;
       return {
@@ -478,6 +478,7 @@ function UploadPage({onImport, onBack, showToast}){
         target: (target||"").trim(),
         amount,
         memo: (memo||"").trim(),
+        ...((제외||"").trim()==="제외"?{excluded:true}:{}),
       };
     }).filter(Boolean);
   };
@@ -818,7 +819,7 @@ function CalendarPage({records,onBack,onEdit}){
 
   const dayTotals = {};
   records.forEach(r=>{
-    if(!r.date || !r.date.startsWith(monthStr)) return;
+    if(!r.date || !r.date.startsWith(monthStr) || r.excluded) return;
     if(!dayTotals[r.date]) dayTotals[r.date] = {income:0, expense:0};
     if(r.mode==="income") dayTotals[r.date].income += Number(r.amount||0);
     else dayTotals[r.date].expense += Number(r.amount||0);
@@ -878,9 +879,9 @@ function CalendarPage({records,onBack,onEdit}){
       <div style={{fontSize:12,color:"#64748b",fontWeight:700}}>{selDateStr} 거래 ({selRecords.length}건)</div>
       {selRecords.length===0&&<div style={{textAlign:"center",color:"#94a3b8",fontSize:13,padding:"16px 0"}}>이 날 거래 내역 없음</div>}
       {selRecords.map(r=>(
-        <div key={r.id} onClick={()=>onEdit(r)} style={{background:"#fff",borderRadius:10,padding:"10px 14px",border:"1px solid #f1f5f9",display:"flex",justifyContent:"space-between",alignItems:"center",cursor:"pointer"}}>
+        <div key={r.id} onClick={()=>onEdit(r)} style={{background:"#fff",borderRadius:10,padding:"10px 14px",border:"1px solid #f1f5f9",display:"flex",justifyContent:"space-between",alignItems:"center",cursor:"pointer",opacity:r.excluded?0.5:1}}>
           <div>
-            <div style={{fontSize:11,color:"#94a3b8"}}>{r.mode==="income"?"수입":"지출"} · {r.type}{r.target?` · ${r.target}`:""}</div>
+            <div style={{fontSize:11,color:"#94a3b8"}}>{r.mode==="income"?"수입":"지출"} · {r.type}{r.target?` · ${r.target}`:""}{r.excluded&&<span style={{background:"#fef3c7",color:"#92400e",borderRadius:6,padding:"1px 6px",marginLeft:6,fontSize:10,fontWeight:700}}>합산제외</span>}</div>
             <div style={{fontSize:13,fontWeight:600,color:"#1e293b"}}>{r.memo||r.category}</div>
           </div>
           <span style={{fontSize:14,fontWeight:800,color:r.mode==="income"?"#2563eb":"#dc2626"}}>{r.mode==="income"?"+":"-"}{Number(r.amount).toLocaleString()}원</span>
@@ -1428,7 +1429,6 @@ export default function App(){
   const [exTarget, setExTarget] = useState([]);
   const [exType,   setExType]   = useState([]);
   const [exCat,    setExCat]    = useState([]);
-  const [exMin,    setExMin]    = useState(""); // 만원 단위
   const toggleIn = (arr,setArr,v) => setArr(arr.includes(v)?arr.filter(x=>x!==v):[...arr,v]);
   const [clipPopup, setClipPopup] = useState(null); // 클립보드 파싱 팝업 데이터
   const [toast,   setToast]   = useState("");
@@ -1608,7 +1608,7 @@ export default function App(){
     let curWeek=0, preWeek=0;
     let curMonth=0, preMonth=0, curDay=0, preDay=0;
     records.forEach(r=>{
-      if(r.mode!=="expense"||!r.date) return;
+      if(r.mode!=="expense"||!r.date||r.excluded) return;
       const amt=Number(r.amount||0);
       if(r.date>=wkStartD && r.date<=todayD) curWeek+=amt;
       if(r.date>=pwStartD && r.date<=pwEndD) preWeek+=amt;
@@ -1630,7 +1630,7 @@ export default function App(){
     }
     const totals = months.map(m=>({
       month: m,
-      total: records.filter(r=>r.mode==="expense"&&r.type==="카드"&&r.date&&r.date.startsWith(m)).reduce((s,r)=>s+Number(r.amount||0),0)
+      total: records.filter(r=>r.mode==="expense"&&r.type==="카드"&&!r.excluded&&r.date&&r.date.startsWith(m)).reduce((s,r)=>s+Number(r.amount||0),0)
     }));
     return totals;
   })();
@@ -1730,6 +1730,13 @@ export default function App(){
     deleteDoc(doc(db,"balances",id)).then(()=>showToast("삭제됨")).catch(()=>showToast("삭제 실패"));
   };
 
+  // 건별 합산제외 토글: 목록에는 남고 합계/통계에서만 빠짐 (잔고·카드결제·고정비 계산은 그대로)
+  const toggleExclude=r=>{
+    updateDoc(doc(db,"records",r.id),{excluded:!r.excluded})
+      .then(()=>showToast(r.excluded?"합산에 다시 포함됨":"합산에서 제외됨"))
+      .catch(()=>showToast("실패"));
+  };
+
   const startEdit=r=>{setEditRec(r);setIMode(r.mode||"expense");setPage("input");};
 
   const sorted  =[...records].sort((a,b)=>{
@@ -1747,15 +1754,21 @@ export default function App(){
     if(fRange==="month") dm = !!r.date?.startsWith(fMonth);
     else if(fRange==="range") dm = r.date>=fFrom+"-01" && r.date<=fTo+"-31";
     // fRange==="all" → dm=true
-    const exMinWon = Number(exMin)>0 ? Number(exMin)*10000 : 0;
-    const ex = exTarget.includes(r.target) || exType.includes(r.type) || exCat.includes(r.category) || (exMinWon>0 && Number(r.amount||0)>=exMinWon);
+    const ex = exTarget.includes(r.target) || exType.includes(r.type) || exCat.includes(r.category);
     return dm&&tm&&tym&&mm2&&sm&&!ex;
   });
-  const exCount = exTarget.length+exType.length+exCat.length+(Number(exMin)>0?1:0);
+  const exCount = exTarget.length+exType.length+exCat.length;
   const activeFilters=[fTarget,fType,fMode].filter(v=>v!=="전체").length + exCount;
-  const income  =filtered.filter(r=>r.mode==="income") .reduce((s,r)=>s+Number(r.amount||0),0);
-  const expense =filtered.filter(r=>r.mode==="expense").reduce((s,r)=>s+Number(r.amount||0),0);
-  const mRecs=sorted.filter(r=>r.date?.startsWith(fMonth));
+  // 건별 "합산제외"(excluded) 표시한 거래는 목록에는 보이지만 합계에서는 뺌
+  const inclF   =filtered.filter(r=>!r.excluded);
+  const income  =inclF.filter(r=>r.mode==="income") .reduce((s,r)=>s+Number(r.amount||0),0);
+  const expense =inclF.filter(r=>r.mode==="expense").reduce((s,r)=>s+Number(r.amount||0),0);
+  const exclF   =filtered.filter(r=>r.excluded);
+  const exclExp =exclF.filter(r=>r.mode==="expense").reduce((s,r)=>s+Number(r.amount||0),0);
+  const exclInc =exclF.filter(r=>r.mode==="income") .reduce((s,r)=>s+Number(r.amount||0),0);
+  const sortedIncl=sorted.filter(r=>!r.excluded);
+  const mRecs=sortedIncl.filter(r=>r.date?.startsWith(fMonth));
+  const csvMonth=sorted.filter(r=>r.date?.startsWith(fMonth)); // CSV는 제외 건도 포함(제외 열 표시)
   const mExp=mRecs.filter(r=>r.mode==="expense"), mInc=mRecs.filter(r=>r.mode==="income");
   const mET=mExp.reduce((s,r)=>s+Number(r.amount),0), mIT=mInc.reduce((s,r)=>s+Number(r.amount),0);
   const cStat=expCats.map(c=>({l:c,t:mExp.filter(r=>r.category===c).reduce((s,r)=>s+Number(r.amount),0)})).filter(x=>x.t>0).sort((a,b)=>b.t-a.t);
@@ -1849,13 +1862,8 @@ export default function App(){
               </div>
             </div>
           ))}
-          <div style={{display:"flex",alignItems:"center",gap:8}}>
-            <span style={{fontSize:12,color:"#64748b",minWidth:44,fontWeight:600}}>큰금액</span>
-            <input type="number" min="0" placeholder="예: 500" value={exMin} onChange={e=>setExMin(e.target.value)} style={{width:90,padding:"6px 8px",borderRadius:8,border:exMin?"1.5px solid #dc2626":"1.5px solid #e2e8f0",fontSize:13,textAlign:"right",boxSizing:"border-box"}}/>
-            <span style={{fontSize:12,color:"#64748b"}}>만원 이상 거래 제외</span>
-          </div>
         </div>
-        <button onClick={()=>{setFTarget("전체");setFType("전체");setFMode("전체");setExTarget([]);setExType([]);setExCat([]);setExMin("");}} style={{background:"none",border:"1px solid #e2e8f0",borderRadius:8,padding:"6px",fontSize:12,color:"#94a3b8",cursor:"pointer"}}>🔄 필터 초기화</button>
+        <button onClick={()=>{setFTarget("전체");setFType("전체");setFMode("전체");setExTarget([]);setExType([]);setExCat([]);}} style={{background:"none",border:"1px solid #e2e8f0",borderRadius:8,padding:"6px",fontSize:12,color:"#94a3b8",cursor:"pointer"}}>🔄 필터 초기화</button>
       </div>}
       <div style={S.sumRow}>
         {[["수입",income,"#22c55e","#16a34a"],["지출",expense,"#ef4444","#dc2626"],["잔액",income-expense,"#3b82f6",income-expense>=0?"#2563eb":"#dc2626"]].map(([l,v,bc,tc2])=>(
@@ -1874,11 +1882,12 @@ export default function App(){
             {fRange==="range"&&<span style={{color:"#475569"}}> ({fFrom}~{fTo})</span>}
             {fRange==="all"&&<span style={{color:"#475569"}}> (전체 기간)</span>}
             {exCount>0&&<span style={{color:"#dc2626",fontWeight:600}}> · 제외 {exCount}개 적용중</span>}
+            {exclF.length>0&&<span style={{color:"#b45309",fontWeight:600}}> · 합산제외 {exclF.length}건({[exclExp>0&&`지출 ${fmtM(exclExp)}`,exclInc>0&&`수입 ${fmtM(exclInc)}`].filter(Boolean).join(", ")})</span>}
           </span>
           <span style={{fontSize:13,color:"#dc2626",fontWeight:700}}>지출합계 {fmt(expense)}</span>
         </div>
         {filtered.length===0&&<div style={S.empty}><div style={{fontSize:36,marginBottom:8}}>{fSearch?"🔍":"🗒️"}</div><div>{fSearch?`"${fSearch}" 검색 결과 없음`:"내역이 없어요"}</div></div>}
-        {filtered.map(r=>{const t=tc(r);return (<div key={r.id} style={S.card}>
+        {filtered.map(r=>{const t=tc(r);return (<div key={r.id} style={{...S.card,opacity:r.excluded?0.5:1}}>
           <div style={S.cDate}><div style={{fontSize:20,fontWeight:800,lineHeight:1,color:"#1e293b"}}>{fmtD(r.date).split("/")[1]}</div><div style={{fontSize:11,color:"#94a3b8",marginTop:2}}>{fmtD(r.date).split("/")[0]}월</div></div>
           <div style={{flex:1,overflow:"hidden"}}>
             <div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:5}}>
@@ -1887,13 +1896,14 @@ export default function App(){
               <span style={{...S.badge,background:"#f1f5f9",color:"#64748b",border:"1px solid #e2e8f0"}}>{r.category}</span>
               {r.mode==="expense"&&r.target&&<span style={{...S.badge,background:"#fffbeb",color:"#d97706",border:"1px solid #fcd34d"}}>{r.target}</span>}
             </div>
-            <div style={{fontSize:13,fontWeight:500,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:"#475569"}}>{r.memo||"—"}</div>
+            <div style={{fontSize:13,fontWeight:500,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:"#475569"}}>{r.excluded&&<span style={{background:"#fef3c7",color:"#92400e",borderRadius:6,padding:"1px 6px",marginRight:6,fontSize:10,fontWeight:700}}>합산제외</span>}{r.memo||"—"}</div>
             {r.foreignCurrency&&<div style={{fontSize:11,color:"#0369a1",marginTop:3}}>🌏 {r.foreignCurrency} {r.foreignAmount} · 수수료 {Number(r.feeAmount||0).toLocaleString()}원 {r.confirmed===false&&<span style={{background:"#fef3c7",color:"#92400e",borderRadius:6,padding:"1px 6px",marginLeft:4,fontSize:10,fontWeight:700}}>미확정</span>}</div>}
           </div>
           <div style={{textAlign:"right",minWidth:90}}>
             <div style={{fontSize:15,fontWeight:800,color:r.mode==="income"?"#16a34a":"#dc2626"}}>{r.mode==="income"?"+":"-"}{fmt(r.amount)}</div>
             <div style={{display:"flex",gap:4,justifyContent:"flex-end",marginTop:5}}>
               <button onClick={()=>startEdit(r)} style={S.editBtn}>수정</button>
+              <button onClick={()=>toggleExclude(r)} style={S.exBtn}>{r.excluded?"제외해제":"제외"}</button>
               <button onClick={()=>{if(confirm("삭제할까요?")) handleDel(r.id);}} style={S.delBtn}>삭제</button>
             </div>
           </div>
@@ -1912,7 +1922,7 @@ export default function App(){
     </div>}
 
     {/* 통계 */}
-    {page==="stats"&&<StatsPage mRecs={mRecs} mExp={mExp} mInc={mInc} mET={mET} mIT={mIT} expCats={expCats} incCats={incCats} fMonth={fMonth} setFMonth={setFMonth} dlCSV={dlCSV} sorted={sorted}/>}
+    {page==="stats"&&<StatsPage mRecs={mRecs} mExp={mExp} mInc={mInc} mET={mET} mIT={mIT} expCats={expCats} incCats={incCats} fMonth={fMonth} setFMonth={setFMonth} dlCSV={dlCSV} sorted={sortedIncl} csvMonth={csvMonth} csvAll={sorted}/>}
 
     <nav style={S.nav}>
       {[["home","🏠","홈"],["input","➕","입력"],["stats","📊","통계"]].map(([key,icon,label])=>(
@@ -1973,6 +1983,7 @@ const S={
   cDate:   {textAlign:"center",minWidth:28,borderRight:"1px solid #f1f5f9",paddingRight:10},
   badge:   {fontSize:10,borderRadius:5,padding:"2px 7px",fontWeight:600,whiteSpace:"nowrap"},
   editBtn: {background:"#eff6ff",border:"none",color:"#2563eb",borderRadius:5,padding:"3px 8px",fontSize:11,cursor:"pointer",fontWeight:600},
+  exBtn:   {background:"#fffbeb",border:"none",color:"#b45309",borderRadius:5,padding:"3px 8px",fontSize:11,cursor:"pointer",fontWeight:600},
   delBtn:  {background:"#fef2f2",border:"none",color:"#dc2626",borderRadius:5,padding:"3px 8px",fontSize:11,cursor:"pointer",fontWeight:600},
   modeBar: {display:"flex",borderBottom:"2px solid #f1f5f9",background:"#fff"},
   modeBtn: {flex:1,padding:"14px 8px",background:"none",border:"none",color:"#94a3b8",fontSize:15,cursor:"pointer",fontWeight:700,borderBottom:"3px solid transparent",marginBottom:-2},
