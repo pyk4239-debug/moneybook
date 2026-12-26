@@ -23,7 +23,7 @@ const FX_FEE      = 0.00198; // 해외 결제 수수료 0.198%
 // CAD: 2026.7 실측 7건 평균 +2.14%(범위 1.3~2.5%) → 2.2% 반영 (마스터카드 기준, 비자는 마진 다를 수 있음)
 const FX_MARGIN = { CAD: 1.022 };
 
-const APP_VERSION = "v2.12.0 (2026-09-12)";
+const APP_VERSION = "v2.13.0 (2026-09-12)";
 
 // 결제일(YYYY-MM-DD) 문자열 조립: 결제월 + 일(며칠) → 그 달 마지막 날 보정
 // 고정비 후보 자동 추천: 최근 3개월 중 2개월 이상 반복된 비슷한 이름의 지출
@@ -1425,6 +1425,7 @@ export default function App(){
   const [fMode,   setFMode]   = useState("전체");
   const [fSearch, setFSearch] = useState("");
   const [showFilter, setShowFilter] = useState(false);
+  const [fMinAmt, setFMinAmt] = useState(""); // 금액 이상만 보기 (만원 단위)
   // 제외하고 보기: 대상/유형/카테고리 제외 + N만원 이상 제외
   const [exTarget, setExTarget] = useState([]);
   const [exType,   setExType]   = useState([]);
@@ -1755,10 +1756,12 @@ export default function App(){
     else if(fRange==="range") dm = r.date>=fFrom+"-01" && r.date<=fTo+"-31";
     // fRange==="all" → dm=true
     const ex = exTarget.includes(r.target) || exType.includes(r.type) || exCat.includes(r.category);
-    return dm&&tm&&tym&&mm2&&sm&&!ex;
+    const minWon = Number(fMinAmt)>0 ? Number(fMinAmt)*10000 : 0;
+    const am = minWon===0 || Number(r.amount||0)>=minWon;
+    return dm&&tm&&tym&&mm2&&sm&&am&&!ex;
   });
   const exCount = exTarget.length+exType.length+exCat.length;
-  const activeFilters=[fTarget,fType,fMode].filter(v=>v!=="전체").length + exCount;
+  const activeFilters=[fTarget,fType,fMode].filter(v=>v!=="전체").length + exCount + (Number(fMinAmt)>0?1:0);
   // 건별 "합산제외"(excluded) 표시한 거래는 목록에는 보이지만 합계에서는 뺌
   const inclF   =filtered.filter(r=>!r.excluded);
   const income  =inclF.filter(r=>r.mode==="income") .reduce((s,r)=>s+Number(r.amount||0),0);
@@ -1851,6 +1854,11 @@ export default function App(){
             </div>
           </div>
         ))}
+        <div style={{display:"flex",alignItems:"center",gap:8}}>
+          <span style={{fontSize:12,color:"#64748b",minWidth:36,fontWeight:600}}>금액</span>
+          <input type="number" inputMode="decimal" min="0" step="any" placeholder="예: 10" value={fMinAmt} onChange={e=>setFMinAmt(e.target.value)} style={{width:90,padding:"6px 8px",borderRadius:8,border:Number(fMinAmt)>0?"1.5px solid #2563eb":"1.5px solid #e2e8f0",fontSize:13,textAlign:"right",boxSizing:"border-box"}}/>
+          <span style={{fontSize:12,color:"#64748b"}}>만원 이상만 보기</span>
+        </div>
         {/* 제외하고 보기 */}
         <div style={{borderTop:"1px dashed #e2e8f0",paddingTop:10,display:"flex",flexDirection:"column",gap:8}}>
           <div style={{fontSize:12,fontWeight:800,color:"#dc2626"}}>🚫 제외하고 보기 <span style={{fontWeight:500,color:"#94a3b8"}}>(누르면 빼고 합계·목록 계산)</span></div>
@@ -1863,7 +1871,7 @@ export default function App(){
             </div>
           ))}
         </div>
-        <button onClick={()=>{setFTarget("전체");setFType("전체");setFMode("전체");setExTarget([]);setExType([]);setExCat([]);}} style={{background:"none",border:"1px solid #e2e8f0",borderRadius:8,padding:"6px",fontSize:12,color:"#94a3b8",cursor:"pointer"}}>🔄 필터 초기화</button>
+        <button onClick={()=>{setFTarget("전체");setFType("전체");setFMode("전체");setExTarget([]);setExType([]);setExCat([]);setFMinAmt("");}} style={{background:"none",border:"1px solid #e2e8f0",borderRadius:8,padding:"6px",fontSize:12,color:"#94a3b8",cursor:"pointer"}}>🔄 필터 초기화</button>
       </div>}
       <div style={S.sumRow}>
         {[["수입",income,"#22c55e","#16a34a"],["지출",expense,"#ef4444","#dc2626"],["잔액",income-expense,"#3b82f6",income-expense>=0?"#2563eb":"#dc2626"]].map(([l,v,bc,tc2])=>(
@@ -1881,6 +1889,7 @@ export default function App(){
             {fRange==="month"&&<span style={{color:"#475569"}}> ({fMonth})</span>}
             {fRange==="range"&&<span style={{color:"#475569"}}> ({fFrom}~{fTo})</span>}
             {fRange==="all"&&<span style={{color:"#475569"}}> (전체 기간)</span>}
+            {Number(fMinAmt)>0&&<span style={{color:"#2563eb",fontWeight:600}}> · {fMinAmt}만원 이상</span>}
             {exCount>0&&<span style={{color:"#dc2626",fontWeight:600}}> · 제외 {exCount}개 적용중</span>}
             {exclF.length>0&&<span style={{color:"#b45309",fontWeight:600}}> · 합산제외 {exclF.length}건({[exclExp>0&&`지출 ${fmtM(exclExp)}`,exclInc>0&&`수입 ${fmtM(exclInc)}`].filter(Boolean).join(", ")})</span>}
           </span>
